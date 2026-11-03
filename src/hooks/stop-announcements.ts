@@ -106,10 +106,11 @@ export function useStopAnnouncements(
       if (lastSpoken?.rideId === rideId && !lastSpoken.hasStarted)
         say(rideId, lastSpoken.announcement, true);
     };
-    document.addEventListener("pointerdown", repeatHeldBack, true);
+    // A touch grants a voice only as it lifts, not as it lands.
+    document.addEventListener("pointerup", repeatHeldBack, true);
     document.addEventListener("keydown", repeatHeldBack, true);
     return () => {
-      document.removeEventListener("pointerdown", repeatHeldBack, true);
+      document.removeEventListener("pointerup", repeatHeldBack, true);
       document.removeEventListener("keydown", repeatHeldBack, true);
       window.speechSynthesis.cancel();
       speaking.clear();

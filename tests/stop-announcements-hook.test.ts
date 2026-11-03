@@ -91,7 +91,7 @@ test("a voice the browser refused is repeated on the next tap", async () => {
 
   isRefusing = false;
   await act(async () => {
-    document.dispatchEvent(new Event("pointerdown"));
+    document.dispatchEvent(new Event("pointerup"));
   });
   assert.deepEqual(spoken, [herrenstrasse.text]);
   assert.equal(hook.current.status, "on");
@@ -118,7 +118,7 @@ test("the Ausstieg also vibrates, once, even when the voice is repeated on a tap
   assert.equal(vibrations.length, 1);
   isRefusing = false;
   await act(async () => {
-    document.dispatchEvent(new Event("pointerdown"));
+    document.dispatchEvent(new Event("pointerup"));
   });
   assert.deepEqual(spoken, [herrenstrasse.text, marktplatz.text]);
   assert.equal(vibrations.length, 1);
