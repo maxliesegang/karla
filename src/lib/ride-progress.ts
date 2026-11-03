@@ -1,15 +1,28 @@
 import type { Call } from "../data/transit-types";
 import { getRidePosition, type RidePositionFix } from "./ride-position";
-import { getCallInstant } from "./calls";
+import { countStops, getCallInstant, isFurtherBayCall } from "./calls";
 
 /**
  * Where a ride has got to: the next stop, minutes to it, stops to the Ausstieg. A call is past once
- * the vehicle is due to have left it, as in the line diagram. Where the rider's position is placed,
- * it decides the next call and remaining distance; the timetable turns that into minutes. Otherwise
- * the feed's schedule decides, and `source` says which.
+ * the vehicle is due to have left it, as in the line diagram. Until it has left the boarding stop,
+ * the rider is waiting there and the calls before it are not the ride's. Where the rider's position
+ * is placed, it decides the next call and remaining distance; the timetable turns that into minutes.
+ * Otherwise the feed's schedule decides, and `source` says which.
  */
 
+/** While boarding, where the vehicle is: the stop it runs towards before it reaches the rider. */
+export type RideApproach = {
+  call: Call;
+  callIndex: number;
+  /** Stops it still calls at before the boarding stop, `call` included. */
+  stopsToBoarding: number;
+};
+
 export type RideProgress = {
+  /** The vehicle has not yet left the boarding stop, which is `nextCall`. */
+  isBoarding: boolean;
+  /** While boarding, until the rider's stop is the vehicle's next. */
+  approach?: RideApproach;
   /** Which source this reading came from. */
   source: "position" | "schedule";
   /** Metres to the next call, where the position placed the vehicle. */
@@ -22,7 +35,7 @@ export type RideProgress = {
   passedCallCount: number;
   /** The Ausstieg, while still ahead. */
   alightingCall?: Call;
-  /** Calls before the Ausstieg, the next one included. */
+  /** Stops before the Ausstieg, the next one and the Ausstieg included. */
   stopsToAlighting?: number;
   /** The Ausstieg is next: time to stand up. */
   isAlightingNext: boolean;
@@ -50,6 +63,8 @@ function getMinutesFromLinkProgress(
 
 /** A ride's options besides its calls. */
 export type RideProgressOptions = {
+  /** Where the rider boards. */
+  originStopId?: string;
   /** The rider's Ausstieg. */
   alightingStopId?: string;
   /** The rider's position, where granted and fresh. */
@@ -59,7 +74,7 @@ export type RideProgressOptions = {
 export function getRideProgress(
   calls: readonly Call[],
   feedNow: number,
-  { alightingStopId, fix }: RideProgressOptions = {},
+  { originStopId, alightingStopId, fix }: RideProgressOptions = {},
 ): RideProgress {
   // An untimed call is neither past nor ahead.
   const isPast = (call: Call) => {
@@ -68,11 +83,25 @@ export function getRideProgress(
   };
 
   const timetabledNextIndex = calls.findIndex((call) => !isPast(call));
-  // A fix cannot extend a ride past its last call.
-  const position =
-    fix && timetabledNextIndex >= 0 ? getRidePosition(calls, fix, timetabledNextIndex) : null;
+  const originStartIndex = originStopId
+    ? calls.findIndex((call) => call.stopPlaceId === originStopId)
+    : -1;
+  let originIndex = originStartIndex;
+  // A stop called at bay after bay (Europaplatz `Gleis 3`, then `Gleis 5`) is boarded until the last.
+  while (originIndex >= 0 && isFurtherBayCall(calls, originIndex + 1)) originIndex += 1;
+  const isBoarding = timetabledNextIndex >= 0 && timetabledNextIndex <= originIndex;
+  // A fix cannot extend a ride past its last call, and on the platform it says only where the rider stands.
+  const fixPosition =
+    fix && timetabledNextIndex >= 0 && !isBoarding
+      ? getRidePosition(calls, fix, timetabledNextIndex)
+      : null;
+  const position = fixPosition && fixPosition.nextCallIndex > originIndex ? fixPosition : null;
 
-  const nextIndex = position ? position.nextCallIndex : timetabledNextIndex;
+  const nextIndex = isBoarding
+    ? originIndex
+    : position
+      ? position.nextCallIndex
+      : timetabledNextIndex;
   const passedCallCount = nextIndex < 0 ? calls.length : nextIndex;
   const nextCall = nextIndex < 0 ? undefined : calls[nextIndex];
   const nextCallInstant = getCallInstant(nextCall);
@@ -86,13 +115,22 @@ export function getRideProgress(
   const minutesToNextCall = position ? (positionedMinutes ?? timetabledMinutes) : timetabledMinutes;
 
   const alightingIndex = alightingStopId
-    ? calls.findIndex((call) => call.stopPlaceId === alightingStopId)
+    ? calls.findIndex((call, index) => index > originIndex && call.stopPlaceId === alightingStopId)
     : -1;
   const isAlightingPassed = alightingIndex >= 0 && alightingIndex < passedCallCount;
   const alightingCall =
     alightingIndex >= 0 && !isAlightingPassed ? calls[alightingIndex] : undefined;
 
   return {
+    isBoarding,
+    approach:
+      isBoarding && timetabledNextIndex < originStartIndex
+        ? {
+            call: calls[timetabledNextIndex],
+            callIndex: timetabledNextIndex,
+            stopsToBoarding: countStops(calls, timetabledNextIndex, originStartIndex),
+          }
+        : undefined,
     // The next stop came from the fix, even if the minutes came from the timetable.
     source: position ? "position" : "schedule",
     metersToNextCall: position?.metersToNextCall,
@@ -100,8 +138,11 @@ export function getRideProgress(
     minutesToNextCall: nextCall ? minutesToNextCall : undefined,
     passedCallCount,
     alightingCall,
-    stopsToAlighting: alightingCall ? alightingIndex - passedCallCount + 1 : undefined,
-    isAlightingNext: Boolean(alightingCall) && alightingIndex === passedCallCount,
+    // Waiting, the boarding stop is not one to ride through.
+    stopsToAlighting: alightingCall
+      ? countStops(calls, isBoarding ? originIndex + 1 : passedCallCount, alightingIndex + 1)
+      : undefined,
+    isAlightingNext: Boolean(alightingCall) && !isBoarding && alightingIndex === passedCallCount,
     isFinished: isAlightingPassed || nextIndex < 0,
     finalCall: isAlightingPassed
       ? calls[alightingIndex]

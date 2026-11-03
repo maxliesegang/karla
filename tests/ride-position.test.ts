@@ -163,3 +163,76 @@ test("an Ausstieg the position has passed ends the ride", () => {
   assert.equal(progress.isFinished, true);
   assert.equal(progress.finalCall?.stopName, "a");
 });
+
+test("waits at the boarding stop until the vehicle has left it, whatever the position says", () => {
+  // The vehicle is due at b in two minutes; the rider stands on b's platform.
+  const waiting = getRideProgress(calls, Date.parse("2026-08-29T10:02:00Z"), {
+    originStopId: "b",
+    alightingStopId: "c",
+    fix: { latitude: 49.0101, longitude: 8.4, accuracyMeters: 20 },
+  });
+  assert.equal(waiting.isBoarding, true);
+  assert.equal(waiting.source, "schedule");
+  assert.equal(waiting.nextCall?.stopName, "b");
+  assert.equal(waiting.minutesToNextCall, 2);
+  assert.equal(waiting.stopsToAlighting, 1);
+  assert.equal(waiting.isAlightingNext, false);
+
+  const riding = getRideProgress(calls, Date.parse("2026-08-29T10:05:00Z"), {
+    originStopId: "b",
+    alightingStopId: "c",
+  });
+  assert.equal(riding.isBoarding, false);
+  assert.equal(riding.nextCall?.stopName, "c");
+  assert.equal(riding.isAlightingNext, true);
+});
+
+test("a boarding stop called at two bays in a row is waited at until the vehicle leaves the second", () => {
+  const twoBays = [
+    createCall("a", 49.0, 8.4, 0),
+    { ...createCall("b", 49.01, 8.4, 4), bay: "Gleis 3" },
+    { ...createCall("b", 49.01, 8.4, 5), bay: "Gleis 5" },
+    createCall("c", 49.02, 8.4, 9),
+  ];
+  const betweenBays = getRideProgress(twoBays, Date.parse("2026-08-29T10:04:30Z"), {
+    originStopId: "b",
+  });
+  assert.equal(betweenBays.isBoarding, true);
+  assert.equal(betweenBays.nextCall?.bay, "Gleis 5");
+  const left = getRideProgress(twoBays, Date.parse("2026-08-29T10:05:30Z"), { originStopId: "b" });
+  assert.equal(left.isBoarding, false);
+  assert.equal(left.nextCall?.stopName, "c");
+});
+
+test("waiting, the ride says where the vehicle is and how many stops it still makes first", () => {
+  const route = [
+    createCall("a", 49.0, 8.4, 0),
+    createCall("b", 49.01, 8.4, 2),
+    { ...createCall("c", 49.02, 8.4, 4), bay: "Gleis 3" },
+    { ...createCall("c", 49.02, 8.4, 5), bay: "Gleis 5" },
+    createCall("d", 49.03, 8.4, 7),
+    createCall("e", 49.04, 8.4, 9),
+    createCall("f", 49.05, 8.4, 11),
+  ];
+  const waiting = getRideProgress(route, Date.parse("2026-08-29T10:00:30Z"), {
+    originStopId: "d",
+    alightingStopId: "f",
+  });
+  assert.equal(waiting.nextCall?.stopName, "d");
+  assert.equal(waiting.approach?.call.stopName, "b");
+  // b and c, its two bays one stop.
+  assert.equal(waiting.approach?.stopsToBoarding, 2);
+  assert.equal(waiting.stopsToAlighting, 2);
+
+  const arriving = getRideProgress(route, Date.parse("2026-08-29T10:05:30Z"), {
+    originStopId: "d",
+  });
+  assert.equal(arriving.approach, undefined);
+
+  const riding = getRideProgress(route, Date.parse("2026-08-29T10:01:00Z"), {
+    originStopId: "a",
+    alightingStopId: "d",
+  });
+  assert.equal(riding.approach, undefined);
+  assert.equal(riding.stopsToAlighting, 3);
+});

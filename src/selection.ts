@@ -222,7 +222,8 @@ export function useSelectionChain(
   const preferredDestination = usePreferredDestination(selectedLine, selectedStopEvent);
   // Until boards are read once, an unresolved dated journey is only unread.
   const isRide = route.isRide && (Boolean(selectedStopEvent) || stopEventBoard === null);
-  // The Ausstieg holds only while the journey calls there.
+  // The Ausstieg shows only while the journey calls there; the address keeps it, since a journey
+  // read in part (a board's row, before its own read) may not yet reach it.
   const alightingStopId =
     isRide &&
     route.alightingStopId &&
@@ -244,7 +245,7 @@ export function useSelectionChain(
     addressId: selectedStopEvent && getStopEventAddressId(selectedStopEvent),
     journeyParent: route.journeyParent,
     isRide,
-    alightingStopId,
+    alightingStopId: isRide ? route.alightingStopId : undefined,
     originStopId,
   });
   useEffect(() => {

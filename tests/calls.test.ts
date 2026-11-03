@@ -4,7 +4,9 @@ import type { StopEvent, Call } from "../src/data/transit-types.ts";
 import { getViaSummary } from "../src/lib/stop-event-presentation.ts";
 import { findHomePlaceName } from "../src/lib/stop-naming.ts";
 import {
+  countStops,
   getCallsAfterStop,
+  isFurtherBayCall,
   mergeAddressedDatedJourney,
   mergeDatedJourneyReading,
 } from "../src/lib/calls.ts";
@@ -218,4 +220,20 @@ test("a row carrying no sequence is dated on one clock, not on two", () => {
     rowReadAt: 1_000_000,
     sequenceReadAt: 1_120_000,
   });
+});
+
+test("a stop called at bay after bay is one stop, not one per bay", () => {
+  const call = (stopPlaceId: string, bay?: string): Call => ({
+    stopName: stopPlaceId,
+    stopPlaceId,
+    bay,
+  });
+  const calls = [call("a"), call("b", "3"), call("b", "5"), call("c"), call("b")];
+  assert.deepEqual(
+    calls.map((_, index) => isFurtherBayCall(calls, index)),
+    [false, false, true, false, false],
+  );
+  assert.equal(countStops(calls, 0, calls.length), 4);
+  // Starting at a further bay, that bay belongs to the stop before the range.
+  assert.equal(countStops(calls, 2, 4), 1);
 });

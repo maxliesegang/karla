@@ -243,6 +243,7 @@ export default function App() {
   const rideProgress =
     isRideInView && selection.selectedStopEvent
       ? getRideProgress(selection.selectedStopEvent.calls ?? [], feedNow, {
+          originStopId: selection.originStopId,
           alightingStopId: selection.alightingStopId,
           fix: ridePosition.fix,
         })
@@ -421,6 +422,7 @@ export default function App() {
                           }),
                         )
                       }
+                      originStopId={isRideInView ? selection.originStopId : undefined}
                       alightingStopId={selection.alightingStopId}
                       onToggleAlighting={isRideInView ? toggleAlighting : undefined}
                       datedJourneyPositionRequest={datedJourneyPositionRequest}

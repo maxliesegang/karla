@@ -111,22 +111,43 @@ export function useCurrentStopMove(currentStopIndex: number, chainKey: string): 
   return move;
 }
 
-/** A ride moves only when the rider asks to return to its position. */
-export function useRequestedDatedJourneyPosition(
-  request: number,
+/**
+ * Centres the selected vehicle's row in what is visible: in the list where it scrolls on its own,
+ * else in the page below what is pinned over its top (`data-covers-page-top`, the ride card). False
+ * until the row is drawn.
+ */
+function centreDatedJourneyPosition(container: HTMLElement): boolean {
+  const anchor = container.querySelector<HTMLElement>('[data-journey-position-anchor="true"]');
+  if (!anchor) return false;
+  const anchorBox = anchor.getBoundingClientRect();
+  if (getComputedStyle(container).overflowY === "auto") {
+    const containerBox = container.getBoundingClientRect();
+    container.scrollTop +=
+      anchorBox.top - containerBox.top - (container.clientHeight - anchorBox.height) / 2;
+    return true;
+  }
+  const coveredTop =
+    document.querySelector("[data-covers-page-top]")?.getBoundingClientRect().bottom ?? 0;
+  const visibleHeight = window.innerHeight - coveredTop;
+  window.scrollBy(0, anchorBox.top - coveredTop - (visibleHeight - anchorBox.height) / 2);
+  return true;
+}
+
+/**
+ * A ride moves only to show its vehicle: once when it opens, and again whenever `positionKey`
+ * changes (the rider asking). Without a key nothing moves.
+ */
+export function useDatedJourneyPositionScroll(
+  positionKey: string | undefined,
   containerRef: React.RefObject<HTMLDivElement | null>,
 ) {
-  const handledRequestRef = useRef(request);
+  const shownKeyRef = useRef<string>(undefined);
 
   useLayoutEffect(() => {
-    if (request === handledRequestRef.current) return;
-    const anchor = containerRef.current?.querySelector<HTMLElement>(
-      '[data-journey-position-anchor="true"]',
-    );
-    // If the sequence is being replaced, fulfil the request next render.
-    if (!anchor) return;
-    anchor.scrollIntoView({ block: "center", inline: "nearest", behavior: "auto" });
-    handledRequestRef.current = request;
+    const container = containerRef.current;
+    if (!positionKey || positionKey === shownKeyRef.current || !container) return;
+    // If the sequence is being replaced, the row comes next render.
+    if (centreDatedJourneyPosition(container)) shownKeyRef.current = positionKey;
   });
 }
 

@@ -5419,8 +5419,47 @@ button.line-diagram-bundle-option:focus-visible {
 .ride-status-position:focus-visible {
   background: color-mix(in srgb, currentColor 18%, transparent);
 }
+/* A toggle that is on fills, so its state reads without the label. */
+.ride-status-position[aria-pressed="true"] {
+  border-color: var(--shell-ink);
+  background: var(--shell-ink);
+  color: var(--shell-accent);
+}
+.ride-status-position[aria-pressed="true"]:hover,
+.ride-status-position[aria-pressed="true"]:focus-visible {
+  background: color-mix(in srgb, var(--shell-ink) 86%, var(--shell-accent));
+}
+/* The next stop is the way to the journey on the line; the chevron says so without a pill. */
+.ride-status-next {
+  position: relative;
+  display: grid;
+  margin: 0 -8px;
+  padding: 4px 30px 4px 8px;
+  border: 0;
+  border-radius: var(--radius-s);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.ride-status-next::after {
+  content: "›";
+  position: absolute;
+  top: 50%;
+  right: 8px;
+  translate: 0 -50%;
+  color: color-mix(in srgb, currentColor 70%, transparent);
+  font-size: 28px;
+  font-weight: 500;
+  line-height: 1;
+}
+.ride-status-next:hover,
+.ride-status-next:focus-visible {
+  background: color-mix(in srgb, currentColor 12%, transparent);
+}
 .ride-status-next small,
-.ride-status-alighting small {
+.ride-status-row small {
   color: color-mix(in srgb, currentColor 78%, transparent);
   font-size: 11px;
   font-weight: 800;
@@ -5459,31 +5498,37 @@ button.line-diagram-bundle-option:focus-visible {
   font-weight: 600;
   text-decoration-thickness: 1px;
 }
-.ride-status-alighting {
+/* A further stop of the ride under the main one: where the vehicle is, or the Ausstieg. */
+.ride-status-row {
   display: flex;
   align-items: center;
   gap: 10px;
   padding-top: 8px;
   border-top: 1px solid color-mix(in srgb, currentColor 26%, transparent);
 }
-.ride-status-alighting > span {
+.ride-status-row > span {
   min-width: 0;
   display: grid;
 }
-.ride-status-alighting strong {
+/* Two lines before an ellipsis: on a phone the count beside it leaves long names little room. */
+.ride-status-row strong {
+  display: -webkit-box;
   overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
   font-size: 16px;
   font-weight: 700;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  line-height: 1.2;
 }
 .ride-status-remaining {
   margin-left: auto;
   flex: 0 0 auto;
+  text-align: right;
   font-size: 13px;
   font-weight: 700;
 }
-.ride-status-alighting button {
+.ride-status-row button {
   flex: 0 0 auto;
   width: 30px;
   height: 30px;
@@ -5558,7 +5603,8 @@ button.line-diagram-bundle-option:focus-visible {
   background: color-mix(in srgb, var(--line-color) 14%, var(--surface-2));
   box-shadow: inset 0 0 0 2px var(--line-tone);
 }
-.line-diagram-stop-name small.line-diagram-alighting-note {
+/* The ride's Einstieg and Ausstieg, named under the stop. */
+.line-diagram-stop-name small.line-diagram-ride-note {
   color: var(--accent-ink);
   font-weight: 800;
 }

@@ -2,7 +2,7 @@ import { createStoredPreference } from "./stored-preference";
 
 /**
  * Device-local app preferences (landing, remembering stops, other vehicles in the diagram, stacked
- * board length, the last minute in seconds), honoured for the session even when storage is blocked.
+ * board length, the last minute in seconds, stop announcements), honoured for the session even when storage is blocked.
  */
 
 export type AppLanding = "recent-stop" | "home";
@@ -18,6 +18,8 @@ export type AppSettings = {
   stackedDepartureLimit: number;
   /** Whether a prediction's last minute counts down in seconds (`getCountdownReading`). */
   isShowingLastMinuteSeconds: boolean;
+  /** Whether a ride says its next stop aloud. */
+  isAnnouncingStops: boolean;
 };
 
 export const DEFAULT_APP_SETTINGS: AppSettings = {
@@ -26,6 +28,7 @@ export const DEFAULT_APP_SETTINGS: AppSettings = {
   isShowingOtherLineRuns: true,
   stackedDepartureLimit: 8,
   isShowingLastMinuteSeconds: false,
+  isAnnouncingStops: false,
 };
 
 /** Row counts a stacked board may show. */
@@ -50,6 +53,7 @@ export function getAppSettingsFromStored(stored: unknown): AppSettings {
       ? candidate.stackedDepartureLimit
       : DEFAULT_APP_SETTINGS.stackedDepartureLimit,
     isShowingLastMinuteSeconds: candidate.isShowingLastMinuteSeconds === true,
+    isAnnouncingStops: candidate.isAnnouncingStops === true,
   };
 }
 

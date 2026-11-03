@@ -134,6 +134,15 @@ read for it.
 **Ausstieg**: the stop where the rider plans to get off, as chosen by the rider and carried in the
 URL.
 
+**Einstieg**: where the rider boards, carried in the URL. Until the vehicle has left it, the ride
+waits there and the calls before it are not the ride's.
+
+**Ansage**: a ride's next stop said aloud once the vehicle has left the stop before. Waiting, the stops
+it heads for with the stops left until the Einstieg, then its line and direction as the Einstieg
+comes next. Aboard, the Ausstieg is called two stops out, as the next stop, and again just before it
+on a long link. Einstieg and Ausstieg also vibrate. The rider turns it on; screen readers hear it
+regardless.
+
 ## Zentrum
 
 **Experiment page**: a place to try experimental maps, including the Zentrum plan.

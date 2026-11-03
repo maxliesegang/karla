@@ -1,18 +1,23 @@
 import type { StopEvent, TransitLine } from "../data/transit-types";
 import type { RidePositionController } from "../hooks/ride-position";
+import { useStopAnnouncements } from "../hooks/stop-announcements";
 import {
   formatClockTime,
   getRideCountdownSourceLabel,
   getCallTimeReading,
 } from "../lib/stop-event-presentation";
 import type { RideProgress } from "../lib/ride-progress";
+import { getStopAnnouncement } from "../lib/stop-announcements";
 import { classNames } from "../lib/class-names";
+import { formatStopCount } from "../lib/text";
 import { LineBadge } from "./LineBadge";
+import { getStopEventAddressId } from "../routing";
 
 /**
  * The ride card, always in view: the next stop as a countdown, and the Ausstieg with its stop
  * count. It says whether the countdown comes from the rider's position or the feed's estimate, and
  * once boards stop listing the journey, that it shows the last observation and when it was taken.
+ * Each new next stop is announced: aloud where the rider turned it on, else to a screen reader.
  */
 export function RideStatusPanel({
   line,
@@ -41,6 +46,8 @@ export function RideStatusPanel({
   onEndRide: () => void;
 }) {
   const {
+    isBoarding,
+    approach,
     nextCall,
     minutesToNextCall,
     alightingCall,
@@ -52,6 +59,12 @@ export function RideStatusPanel({
   const alightingCallTime = alightingCall && getCallTimeReading(alightingCall, feedNow);
   const nextCallTime = nextCall && getCallTimeReading(nextCall, feedNow);
   const countdownSourceLabel = getRideCountdownSourceLabel(rideProgress, nextCallTime);
+  const announcement = getStopAnnouncement(stopEvent.calls ?? [], rideProgress, {
+    lineName: line.id,
+    destinationText: stopEvent.destinationText,
+  });
+  // The dated journey, not the board row, which changes as the ride is read from other stops.
+  const announcements = useStopAnnouncements(getStopEventAddressId(stopEvent), announcement);
 
   if (isFinished) {
     return (
@@ -72,8 +85,13 @@ export function RideStatusPanel({
     <section
       className={classNames("ride-status", isAlightingNext && "ride-status-alighting-next")}
       aria-label={`Fahrt ${line.id} Richtung ${stopEvent.destinationText}`}
-      aria-live="polite"
+      /* Sticky on narrow screens: the diagram centres rows below it. */
+      data-covers-page-top
     >
+      {/* Only the stop changing is news; the minutes ticking are not. Silent while the voice speaks. */}
+      <p className="ride-status-sr" aria-live="polite">
+        {announcements.status === "on" ? "" : announcement?.text}
+      </p>
       <div className="ride-status-line">
         <LineBadge line={line} />
         <h1 className="ride-status-destination">{stopEvent.destinationText}</h1>
@@ -87,11 +105,18 @@ export function RideStatusPanel({
         </button>
       </div>
 
+      {/* Tapping the stop the ride runs towards finds the journey on the line. */}
       {nextCall && (
-        <div className="ride-status-next">
-          <small>{isAlightingNext ? "Nächster Halt · dein Ausstieg" : "Nächster Halt"}</small>
-          <p className="ride-status-primary">{nextCall.stopName}</p>
-          <p className="ride-status-timing">
+        <button type="button" className="ride-status-next" onClick={onShowPosition}>
+          <small>
+            {isBoarding
+              ? "Einstieg"
+              : isAlightingNext
+                ? "Nächster Halt · dein Ausstieg"
+                : "Nächster Halt"}
+          </small>
+          <span className="ride-status-primary">{nextCall.stopName}</span>
+          <span className="ride-status-timing">
             {minutesToNextCall === undefined
               ? "ohne Zeitangabe"
               : minutesToNextCall <= 0
@@ -104,25 +129,39 @@ export function RideStatusPanel({
                   className={classNames("ride-status-call-time", nextCallTime.punctuality)}
                   aria-hidden="true"
                 >
-                  an {nextCallTime.expectedTime}
+                  {isBoarding ? "ab" : "an"} {nextCallTime.expectedTime}
                   {nextCallTime.timetabledTime && <s>{nextCallTime.timetabledTime}</s>}
                 </span>
                 <span className="ride-status-sr">{nextCallTime.accessibilityLabel}</span>
               </>
             )}
-          </p>
-          <p className="ride-status-source">{countdownSourceLabel}</p>
+          </span>
+          <span className="ride-status-source">{countdownSourceLabel}</span>
+          <span className="ride-status-sr">, auf der Linie zeigen</span>
+        </button>
+      )}
+
+      {/* Waiting: where the vehicle is, so the rider sees it coming. */}
+      {approach && (
+        <div className="ride-status-row">
+          <span>
+            <small>Nächster Halt</small>
+            <strong>{approach.call.stopName}</strong>
+          </span>
+          <span className="ride-status-remaining">
+            noch {formatStopCount(approach.stopsToBoarding)} bis Einstieg
+          </span>
         </div>
       )}
 
       {alightingCall && !isAlightingNext && (
-        <div className="ride-status-alighting">
+        <div className="ride-status-row">
           <span>
             <small>Ausstieg</small>
             <strong>{alightingCall.stopName}</strong>
           </span>
           <span className="ride-status-remaining">
-            {stopsToAlighting === 1 ? "noch 1 Halt" : `noch ${stopsToAlighting} Halte`}
+            noch {formatStopCount(stopsToAlighting ?? 0)}
             {alightingCallTime && ` · ca. ${alightingCallTime.expectedTime}`}
           </span>
           {onClearAlighting && (
@@ -137,11 +176,18 @@ export function RideStatusPanel({
         </div>
       )}
 
-      {/* Finding the journey on the line, and, until an Ausstieg is marked, how to mark one. */}
+      {/* The ride's two switches, and, until an Ausstieg is marked, how to mark one. */}
       <div className="ride-status-foot">
-        <button type="button" className="ride-status-position" onClick={onShowPosition}>
-          Position auf Linie
-        </button>
+        {announcements.status !== "unsupported" && (
+          <button
+            type="button"
+            className="ride-status-position"
+            aria-pressed={announcements.status === "on"}
+            onClick={announcements.toggle}
+          >
+            {announcements.status === "refused" ? "Ansagen fortsetzen" : "Ansagen"}
+          </button>
+        )}
         {ridePosition.canEnable && (
           <button type="button" className="ride-status-position" onClick={ridePosition.enable}>
             Standort nutzen

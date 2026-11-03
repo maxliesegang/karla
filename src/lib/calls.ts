@@ -157,6 +157,17 @@ export function getCallsPastIndex(calls: readonly Call[], currentIndex: number):
 export const findFirstCallBeyondStop = (calls: readonly Call[], stopId: string): Call | undefined =>
   calls.find((call) => call.stopPlaceId !== stopId);
 
+/** Whether `calls[index]` is the stop called at just before, at another bay: one stop, not two. */
+export const isFurtherBayCall = (calls: readonly Call[], index: number): boolean =>
+  index > 0 && index < calls.length && getCallKey(calls[index]) === getCallKey(calls[index - 1]);
+
+/** Stops among `calls[start..end)`, each stop's further bays not counted again. */
+export function countStops(calls: readonly Call[], start: number, end: number): number {
+  let count = 0;
+  for (let index = start; index < end; index += 1) if (!isFurtherBayCall(calls, index)) count += 1;
+  return count;
+}
+
 /** The stops a route visits in order, consecutive calls of one stop counted once. */
 export function getVisitedStopKeys(calls: readonly Call[]): string[] {
   const keys: string[] = [];

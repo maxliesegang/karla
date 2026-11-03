@@ -25,6 +25,7 @@ test("a rider who has chosen nothing is given the defaults", () => {
     isShowingOtherLineRuns: true,
     stackedDepartureLimit: 8,
     isShowingLastMinuteSeconds: false,
+    isAnnouncingStops: false,
   });
 });
 
@@ -51,6 +52,7 @@ test("a stored value is read field by field, and an unreadable one is the defaul
       isShowingOtherLineRuns: false,
       stackedDepartureLimit: 5,
       isShowingLastMinuteSeconds: true,
+      isAnnouncingStops: true,
     }),
     {
       landing: "home",
@@ -58,6 +60,7 @@ test("a stored value is read field by field, and an unreadable one is the defaul
       isShowingOtherLineRuns: false,
       stackedDepartureLimit: 5,
       isShowingLastMinuteSeconds: true,
+      isAnnouncingStops: true,
     },
   );
   // Nothing kept is every default.

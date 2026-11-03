@@ -11,6 +11,7 @@ function LineDiagramStopRowView({
   isFirst,
   isLast,
   isSelectedStopEvent,
+  isOrigin = false,
   isAlighting,
   isDatedJourneyPositionAnchor,
   onActivate,
@@ -25,6 +26,8 @@ function LineDiagramStopRowView({
   isFirst: boolean;
   isLast: boolean;
   isSelectedStopEvent: boolean;
+  /** This row is the ride's Einstieg. */
+  isOrigin?: boolean;
   /** This row is the Ausstieg the rider marked. */
   isAlighting: boolean;
   /** The row nearest the selected vehicle, or its next call before a mark exists. */
@@ -43,6 +46,7 @@ function LineDiagramStopRowView({
     ...(bayTexts ?? []),
     ...(callTime ? [callTime.accessibilityLabel] : []),
     ...(isCurrent ? [isSelectedStopEvent ? "Fahrt hier ausgewählt" : "aktueller Halt"] : []),
+    ...(isOrigin ? ["dein Einstieg"] : []),
     ...(isAlighting ? ["dein Ausstieg"] : []),
     ...(vehicleLabel ? [vehicleLabel] : []),
   ].join(", ");
@@ -91,7 +95,8 @@ function LineDiagramStopRowView({
               {isSelectedStopEvent ? "Ausgewählt" : "Aktueller Halt"}
             </small>
           )}
-          {isAlighting && <small className="line-diagram-alighting-note">Ausstieg</small>}
+          {isOrigin && <small className="line-diagram-ride-note">Einstieg</small>}
+          {isAlighting && <small className="line-diagram-ride-note">Ausstieg</small>}
         </span>
         {callTime && (
           /* The call time, with the struck schedule where moved, as on the board. */

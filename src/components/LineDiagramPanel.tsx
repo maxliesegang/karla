@@ -31,7 +31,7 @@ import { EMPTY_LINE_BUNDLE_BRANCH_VEHICLES } from "./line-diagram/bundle";
 import {
   useCurrentStopMove,
   useStopPlacement,
-  useRequestedDatedJourneyPosition,
+  useDatedJourneyPositionScroll,
   useVehicleLayerGeometry,
 } from "./line-diagram/layout";
 import { useLineDiagramReading } from "./line-diagram/reading";
@@ -66,6 +66,8 @@ type LineDiagramPanelProps = {
   observationBoards: readonly StopEventBoard[];
   /** A ride: the diagram alone at full width, with room to state changes at every stop. */
   isRide: boolean;
+  /** The ride's Einstieg, named on its row. */
+  originStopId?: string;
   /** The rider's Ausstieg, drawn as the end of the ride still ahead. */
   alightingStopId?: string;
   /** Marking an Ausstieg: on a ride, a row tap toggles it. */
@@ -100,6 +102,7 @@ export function LineDiagramPanel({
   lineStopEventBoards,
   observationBoards,
   isRide,
+  originStopId,
   alightingStopId,
   onToggleAlighting,
   datedJourneyPositionRequest = 0,
@@ -253,7 +256,10 @@ export function LineDiagramPanel({
   });
   // Which way the rider's stop moved, so its note arrives from that side.
   const currentStopMove = useCurrentStopMove(currentStopIndex, vehicleCoordinateKey);
-  useRequestedDatedJourneyPosition(datedJourneyPositionRequest, scrollContainerRef);
+  useDatedJourneyPositionScroll(
+    isRide ? `${addressId}#${datedJourneyPositionRequest}` : undefined,
+    scrollContainerRef,
+  );
   useTransientScrollbar(scrollContainerRef);
 
   return (
@@ -396,6 +402,7 @@ export function LineDiagramPanel({
               isFirst={index === 0 && branchesAhead.length === 0}
               isLast={index === diagramStops.length - 1 && branchesBehind.length === 0}
               isSelectedStopEvent={Boolean(stopEvent)}
+              isOrigin={Boolean(originStopId) && diagramStop.stopId === originStopId}
               isAlighting={Boolean(alightingStopId) && diagramStop.stopId === alightingStopId}
               isDatedJourneyPositionAnchor={index === datedJourneyPositionStopIndex}
               onActivate={onActivate}
