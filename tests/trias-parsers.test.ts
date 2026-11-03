@@ -1,11 +1,13 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
+  RefusedJourneyRefError,
   TriasError,
   parseTriasLocations,
   parseTriasSituations,
   parseTriasStopEvents,
   parseTriasTripInfo,
+  readTripInfoFromArrivals,
   toStopPointId,
 } from "../src/data/trias-parsers.ts";
 import type { DatedJourneyRef, RowCallRef } from "../src/data/feed.ts";
@@ -430,8 +432,9 @@ test("a journey answered for another journey, or with an error code, was not fou
         }),
         JOURNEY,
       ),
-    /nicht gefunden/,
+    (error) => !(error instanceof RefusedJourneyRefError) && /nicht gefunden/.test(String(error)),
   );
+  // The refusal is told apart: the client reads such a journey elsewhere.
   assert.throws(
     () =>
       parseTriasTripInfo(
@@ -441,8 +444,66 @@ test("a journey answered for another journey, or with an error code, was not fou
         ),
         JOURNEY,
       ),
-    /nicht gefunden/,
+    (error) => error instanceof RefusedJourneyRefError && /nicht gefunden/.test(String(error)),
   );
+});
+
+const destinationArrivals = (...services: { operatingDay: string; cancelled?: boolean }[]) =>
+  parseTriasStopEvents(
+    triasStopEvents(
+      RESPONDED_AT,
+      services.map((service) =>
+        triasStopEvent({
+          previous: [MARKTPLATZ, KRONENPLATZ],
+          current: PFORZHEIM,
+          service: { journeyRef: JOURNEY.journeyRef, ...service },
+        }),
+      ),
+    ),
+    "de:08231:50",
+    "arrival",
+  );
+
+test("a refused journey reads its calls from its row on its destination's arrivals", () => {
+  const journey = readTripInfoFromArrivals(
+    destinationArrivals(
+      { operatingDay: "2026-10-16", cancelled: true },
+      { operatingDay: "2026-10-17", cancelled: true },
+    ),
+    JOURNEY,
+    ROW_CALL,
+  );
+  // The board marked its own stop, the destination; the reading marks the row's instead.
+  assert.deepEqual(
+    journey.calls.map(({ stopPointId, isThisCall }) => [stopPointId, isThisCall]),
+    [
+      ["de:08212:1003", undefined],
+      ["de:08212:1002", true],
+      ["de:08231:50", undefined],
+    ],
+  );
+  assert.equal(journey.calls[0].estimatedDepartureTime, "2026-10-17T21:05:12.000Z");
+  assert.equal(journey.serverTime, RESPONDED_AT);
+  assert.equal(journey.status, "cancelled");
+
+  const unmarked = readTripInfoFromArrivals(
+    destinationArrivals({ operatingDay: "2026-10-17" }),
+    JOURNEY,
+  );
+  assert.equal(
+    unmarked.calls.some(({ isThisCall }) => isThisCall),
+    false,
+  );
+  assert.equal(unmarked.status, undefined);
+});
+
+test("a refused journey its destination does not list on its day was not found", () => {
+  for (const board of [
+    destinationArrivals({ operatingDay: "2026-10-16" }),
+    destinationArrivals(),
+  ]) {
+    assert.throws(() => readTripInfoFromArrivals(board, JOURNEY), /nicht gefunden/);
+  }
 });
 
 test("a stop search reads ids, names, places and positions", () => {

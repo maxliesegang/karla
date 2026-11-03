@@ -21,12 +21,12 @@ export interface Feed {
     options?: FeedStopEventBoardOptions,
   ): Promise<FeedStopEventBoard>;
   /** The dated journey's calls; `rowCall` names the one the asking row was read at. */
-  fetchTripInfo(journey: DatedJourneyRef, rowCall?: RowCallRef): Promise<FeedTripInfo>;
+  fetchTripInfo(journey: DatedJourneyRequest, rowCall?: RowCallRef): Promise<FeedTripInfo>;
   searchStops(query: string): Promise<FeedStopSearchResult[]>;
   /** Every stop standing inside the area; none where it has no stop. */
   locateStops(bounds: Bounds): Promise<FeedStopSearchResult[]>;
   /** A line-direction's stops, addressed through one of its dated journeys. */
-  fetchLineRoute(journey: DatedJourneyRef): Promise<FeedCall[]>;
+  fetchLineRoute(journey: DatedJourneyRequest): Promise<FeedCall[]>;
 }
 
 /** A call as the feed states it: its stop point, not yet resolved to a stop place. */
@@ -34,6 +34,9 @@ export type FeedCall = Call;
 
 /** One dated journey, as TRIAS addresses it: its `JourneyRef` on its `OperatingDayRef`. */
 export type DatedJourneyRef = { journeyRef: string; operatingDayRef: string };
+
+/** A dated journey asked for, with its last stop point: read there when the feed refuses its ref. */
+export type DatedJourneyRequest = DatedJourneyRef & { destinationStopPointId?: string };
 
 /** A row's own call: its stop point and timetabled instant, which tell a double call apart. */
 export type RowCallRef = { stopPointId: string; timetabledTime: string };

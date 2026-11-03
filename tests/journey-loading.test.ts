@@ -7,6 +7,7 @@ import {
   type FeedTripInfo,
   type FeedCall,
   type DatedJourneyRef,
+  type DatedJourneyRequest,
   type RowCallRef,
 } from "../src/data/feed.ts";
 import { TriasTransitSource } from "../src/data/transit-source.ts";
@@ -121,6 +122,7 @@ test("TransitSource merges one journey into the latest stop row and caches its s
     lineRef: "kvv:S4",
     ptMode: "lightRail",
     destinationText: "Karlsruhe Albtalbahnhof",
+    destinationStopPointId: "de:08212:1201",
     minutesUntilDeparture: 1,
     bay: "1(U)",
     status: "realtime",
@@ -128,7 +130,7 @@ test("TransitSource merges one journey into the latest stop row and caches its s
     operatingDayRef,
   };
   const rawJourney = readJourney();
-  const requests: DatedJourneyRef[] = [];
+  const requests: DatedJourneyRequest[] = [];
   const client = {
     fetchStopEventBoard: async (stopPointId: string): Promise<FeedStopEventBoard> => ({
       stopPointId: stopPointId,
@@ -136,7 +138,7 @@ test("TransitSource merges one journey into the latest stop row and caches its s
       serverTime: "2026-08-26T05:29:45.000Z",
       stopEvents: [rawStopEvent],
     }),
-    fetchTripInfo: async (requested: DatedJourneyRef): Promise<FeedTripInfo> => {
+    fetchTripInfo: async (requested: DatedJourneyRequest): Promise<FeedTripInfo> => {
       requests.push(requested);
       return rawJourney;
     },
@@ -150,7 +152,14 @@ test("TransitSource merges one journey into the latest stop row and caches its s
   const first = await source.getDatedJourney(rowId);
   const second = await source.getDatedJourney(rowId);
 
-  assert.deepEqual(requests, [{ journeyRef: "de:kvv:00S04_:.journey", operatingDayRef }]);
+  // With its last stop, where the journey is read if the feed refuses its ref.
+  assert.deepEqual(requests, [
+    {
+      journeyRef: "de:kvv:00S04_:.journey",
+      operatingDayRef,
+      destinationStopPointId: "de:08212:1201",
+    },
+  ]);
   assert.equal(first?.bay, "1(U)");
   assert.equal(first?.destinationText, "Karlsruhe Albtalbahnhof");
   assert.equal(first?.status, "cancelled");

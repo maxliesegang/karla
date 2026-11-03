@@ -3,16 +3,22 @@ import {
   getDatedJourneyId,
   joinStopEventBoards,
   type DatedJourneyRef,
+  type DatedJourneyRequest,
   type FeedStopEventBoard,
   type FeedStopEventBoardOptions,
   type Feed,
+  type FeedTripInfo,
   type RowCallRef,
 } from "./feed";
 import {
+  RefusedJourneyRefError,
   TriasError,
+  describeStopEventBoard,
   parseTriasLocations,
   parseTriasStopEvents,
   parseTriasTripInfo,
+  readTripInfoFromArrivals,
+  readLineRef,
 } from "./trias-parsers";
 import { SharedRequests } from "./request-sharing";
 import type { Bounds } from "./network-scope";
@@ -22,6 +28,13 @@ const DEFAULT_STOP_EVENT_LIMIT = 20;
 /** The most line refs, and rows, one proxy request takes (`proxy/public/api/stop-events.php`). */
 const PROXY_LINE_LIMIT = 16;
 const PROXY_ROW_LIMIT = 60;
+/**
+ * Arrivals read at a refused journey's destination: about three hours of its line direction, each
+ * row with all its calls.
+ */
+const DESTINATION_ARRIVAL_LIMIT = 10;
+/** How long a line direction found refused skips the journey request before trying it again. */
+const REFUSED_LINE_REF_RETRY_MS = 30 * 60_000;
 
 export type TriasClientOptions = {
   /** The proxy's `api/` directory, absolute or relative to the page. */
@@ -36,6 +49,12 @@ export class TriasClient implements Feed {
   private readonly fetchFn: typeof fetch;
   private rateLimitedUntil = 0;
   private readonly tripInfoRequests = new SharedRequests<{ body: string; ageMs: number }>();
+  private readonly destinationArrivalRequests = new SharedRequests<FeedStopEventBoard>();
+  /**
+   * Line directions whose journey refs the feed refuses (`RefusedJourneyRefError`), until when their
+   * journeys go to their destination's arrivals directly.
+   */
+  private readonly refusedLineRefsUntil = new Map<string, number>();
 
   constructor(options: TriasClientOptions) {
     this.proxyUrl = new URL(options.proxyUrl, globalThis.location?.href ?? "http://localhost/");
@@ -59,7 +78,30 @@ export class TriasClient implements Feed {
     return joinStopEventBoards(boards, limit);
   }
 
-  async fetchTripInfo(journey: DatedJourneyRef, rowCall?: RowCallRef) {
+  async fetchTripInfo(journey: DatedJourneyRequest, rowCall?: RowCallRef) {
+    const destinationArrivals = getDestinationArrivals(journey);
+    if (destinationArrivals && this.isRefusedLineRef(destinationArrivals.lineRef)) {
+      return this.fetchTripInfoFromArrivals(journey, destinationArrivals, rowCall);
+    }
+    try {
+      return await this.fetchTripInfoByRef(journey, rowCall);
+    } catch (error) {
+      if (!(error instanceof RefusedJourneyRefError) || !destinationArrivals) throw error;
+      const tripInfo = await this.fetchTripInfoFromArrivals(journey, destinationArrivals, rowCall);
+      // A line's refs are refused all alike: once its arrivals answered for one, the next readings
+      // go there directly, until the journey request is tried again.
+      this.refusedLineRefsUntil.set(
+        destinationArrivals.lineRef,
+        Date.now() + REFUSED_LINE_REF_RETRY_MS,
+      );
+      return tripInfo;
+    }
+  }
+
+  private async fetchTripInfoByRef(
+    journey: DatedJourneyRef,
+    rowCall: RowCallRef | undefined,
+  ): Promise<FeedTripInfo> {
     const parameters = { journey: journey.journeyRef, day: journey.operatingDayRef };
     // A dated journey's reading and its direction's route ask at once; one request answers both.
     // The reply is shared, not the parse: each row marks its own call.
@@ -72,11 +114,41 @@ export class TriasClient implements Feed {
     return { ...tripInfo, serverTime: advance(tripInfo.serverTime, ageMs) };
   }
 
+  private isRefusedLineRef(lineRef: string): boolean {
+    const until = this.refusedLineRefsUntil.get(lineRef);
+    if (until === undefined) return false;
+    if (Date.now() < until) return true;
+    this.refusedLineRefsUntil.delete(lineRef);
+    return false;
+  }
+
+  /**
+   * A refused journey read from its destination's arrivals, filtered to its line direction. Every
+   * journey of the line asked at once shares the one board; each reading copies its calls.
+   */
+  private async fetchTripInfoFromArrivals(
+    journey: DatedJourneyRef,
+    { stopPointId, lineRef }: DestinationArrivals,
+    rowCall: RowCallRef | undefined,
+  ): Promise<FeedTripInfo> {
+    const key = `${stopPointId} ${lineRef}`;
+    const board = await (this.destinationArrivalRequests.find(key) ??
+      this.destinationArrivalRequests.share(key, () =>
+        this.fetchStopEvents(stopPointId, {
+          limit: DESTINATION_ARRIVAL_LIMIT,
+          includeCalls: true,
+          lineIds: [lineRef],
+          eventKind: "arrival",
+        }),
+      ));
+    return readTripInfoFromArrivals(board, journey, rowCall);
+  }
+
   /**
    * The dated journey's calls: a direction's route is what its dated journeys call at
    * (`docs/trias-api.md`).
    */
-  async fetchLineRoute(journey: DatedJourneyRef) {
+  async fetchLineRoute(journey: DatedJourneyRequest) {
     return (await this.fetchTripInfo(journey)).calls;
   }
 
@@ -101,7 +173,8 @@ export class TriasClient implements Feed {
       eventKind,
     }: FeedStopEventBoardOptions,
   ): Promise<FeedStopEventBoard> {
-    const { body, ageMs } = await this.request(`Abfahrtstafel ${stopId}`, "stop-events.php", {
+    const description = describeStopEventBoard(stopId, eventKind);
+    const { body, ageMs } = await this.request(description, "stop-events.php", {
       stop: stopId,
       rows: String(Math.min(limit, PROXY_ROW_LIMIT)),
       calls: includeCalls ? "1" : "0",
@@ -147,6 +220,19 @@ export class TriasClient implements Feed {
       ageMs: Number.isFinite(ageSeconds) && ageSeconds > 0 ? ageSeconds * 1_000 : 0,
     };
   }
+}
+
+/** Where a refused journey is read instead: its line direction's arrivals at its destination. */
+type DestinationArrivals = { stopPointId: string; lineRef: string };
+
+function getDestinationArrivals({
+  journeyRef,
+  destinationStopPointId,
+}: DatedJourneyRequest): DestinationArrivals | undefined {
+  const lineRef = readLineRef(journeyRef);
+  return destinationStopPointId && lineRef
+    ? { stopPointId: destinationStopPointId, lineRef }
+    : undefined;
 }
 
 const RATE_LIMIT_MESSAGE = "TRIAS-Anfragelimit erreicht; erneuter Versuch später";

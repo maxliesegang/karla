@@ -13,7 +13,7 @@ import {
   type FeedStopSearchResult,
   type Feed,
   type FeedTripInfo,
-  type DatedJourneyRef,
+  type DatedJourneyRequest,
   type RowCallRef,
 } from "./feed";
 import type {
@@ -153,11 +153,14 @@ export function createFeed(environment = import.meta.env ?? {}): Feed {
 }
 
 /** The dated journey a row can request, where it names both halves. */
-const getDatedJourneyRef = ({
+const getDatedJourneyRequest = ({
   journeyRef,
   operatingDayRef,
-}: StopEvent): DatedJourneyRef | undefined =>
-  journeyRef && operatingDayRef ? { journeyRef, operatingDayRef } : undefined;
+  destinationStopPointId,
+}: StopEvent): DatedJourneyRequest | undefined =>
+  journeyRef && operatingDayRef
+    ? { journeyRef, operatingDayRef, ...(destinationStopPointId ? { destinationStopPointId } : {}) }
+    : undefined;
 
 type LocatedSearchResult = FeedStopSearchResult & { latitude: number; longitude: number };
 
@@ -480,7 +483,7 @@ export class TriasTransitSource implements TransitSource {
 
   getLineRoute(rowId: string): Promise<readonly string[] | undefined> {
     const stopEvent = this.datedJourneyReadings.findRow(rowId)?.stopEvent;
-    const journey = stopEvent && getDatedJourneyRef(stopEvent);
+    const journey = stopEvent && getDatedJourneyRequest(stopEvent);
     if (!journey) return Promise.resolve(undefined);
     const { lineRef } = stopEvent;
     // Every dated journey of a direction has the same route.
@@ -522,8 +525,9 @@ export class TriasTransitSource implements TransitSource {
     const current = () => (cached ? this.findDatedJourney(rowId) : undefined);
 
     // Without its journey and day the dated journey cannot be requested, and a board's calls are
-    // not its reading.
-    const journey = getDatedJourneyRef(row.stopEvent);
+    // not its reading. (Where the feed refuses the ref, the client reads it from one board, the
+    // destination's arrivals; it is still one reading, shared like any other.)
+    const journey = getDatedJourneyRequest(row.stopEvent);
     if (!journey) return Promise.resolve(undefined);
 
     // Rows of a dated journey share one record and request. Staleness is the calls' own clock, not
@@ -740,7 +744,7 @@ export class TriasTransitSource implements TransitSource {
 
   private requestDatedJourney(
     rowId: string,
-    journey: DatedJourneyRef,
+    journey: DatedJourneyRequest,
     rowCall: RowCallRef,
   ): Promise<DatedJourneyCalls | undefined> {
     const requestKey = this.datedJourneyReadings.findJourneyRecordKey(rowId);

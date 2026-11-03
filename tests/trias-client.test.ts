@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { TriasClient } from "../src/data/trias-client.ts";
 import { TriasError } from "../src/data/trias-parsers.ts";
-import { triasStopEvent, triasStopEvents, triasTripInfo } from "./support/trias.ts";
+import { triasReply, triasStopEvent, triasStopEvents, triasTripInfo } from "./support/trias.ts";
 
 const RESPONDED_AT = "2026-10-17T21:01:46Z";
 
@@ -149,6 +149,112 @@ test("a journey's reading and its route asked at once share one journey request"
   // Once settled, the next reading asks again.
   assert.equal(proxy.requests.length, 2);
   assert.equal(journey.calls.length, route.length);
+});
+
+const REFUSED_REPLY = triasReply(
+  RESPONDED_AT,
+  "<trias:TripInfoResponse><trias:ErrorMessage><trias:Code>ERROR_INVALID_JOURNEY_REF</trias:Code></trias:ErrorMessage></trias:TripInfoResponse>",
+);
+
+const destinationArrival = (journeyRef: string, departure: string, arrival: string) =>
+  triasStopEvent({
+    previous: [
+      { ref: "de:08212:74:1:1", name: "KA Augartenstraße", departure: { timetabled: departure } },
+    ],
+    current: {
+      ref: "de:08231:50:2:3",
+      name: "Pforzheim Hauptbahnhof",
+      arrival: { timetabled: arrival },
+    },
+    service: { journeyRef },
+  });
+
+const destinationArrivalsReply = () =>
+  xml(
+    triasStopEvents(RESPONDED_AT, [
+      destinationArrival(JOURNEY.journeyRef, "2026-10-17T21:05:00Z", "2026-10-17T21:50:00Z"),
+      destinationArrival("kvv:22305:E:R:s26:1764", "2026-10-17T21:25:00Z", "2026-10-17T22:10:00Z"),
+    ]),
+  );
+
+/** A proxy refusing every journey ref, with the destination arrivals `arrivals` answers. */
+const createRefusingProxy = (arrivals: () => Response = destinationArrivalsReply) =>
+  createProxy((url) => (url.pathname.endsWith("trip-info.php") ? xml(REFUSED_REPLY) : arrivals()));
+
+const REFUSED_JOURNEY = { ...JOURNEY, destinationStopPointId: "de:08231:50" };
+const AUGARTENSTRASSE_CALL = { stopPointId: "de:08212:74", timetabledTime: "2026-10-17T21:05:00Z" };
+
+const describeRequest = (url: URL) =>
+  url.pathname.endsWith("trip-info.php")
+    ? "journey"
+    : `${url.searchParams.get("kind")} ${url.searchParams.get("stop")} ${url.searchParams.get("lines")} calls=${url.searchParams.get("calls")} rows=${url.searchParams.get("rows")}`;
+
+test("a journey whose ref the feed refuses is read from its last stop's arrivals", async () => {
+  const proxy = createRefusingProxy();
+  const client = createClient(proxy.fetchFn);
+
+  const reading = await client.fetchTripInfo(REFUSED_JOURNEY, AUGARTENSTRASSE_CALL);
+  // Its line is known refused: the next reading skips the journey request.
+  await client.fetchTripInfo(REFUSED_JOURNEY, AUGARTENSTRASSE_CALL);
+
+  assert.deepEqual(
+    reading.calls.map(({ stopPointId, isThisCall }) => [stopPointId, isThisCall]),
+    [
+      ["de:08212:74", true],
+      ["de:08231:50", undefined],
+    ],
+  );
+  const arrivals = "arrival de:08231:50 kvv:22305:E:R:s26 calls=1 rows=10";
+  assert.deepEqual(proxy.requests.map(describeRequest), ["journey", arrivals, arrivals]);
+});
+
+test("journeys of one refused line asked at once share one arrivals board", async () => {
+  const proxy = createRefusingProxy();
+  const client = createClient(proxy.fetchFn);
+  await client.fetchTripInfo(REFUSED_JOURNEY);
+  proxy.requests.length = 0;
+
+  const [first, second] = await Promise.all([
+    client.fetchTripInfo(REFUSED_JOURNEY),
+    client.fetchTripInfo({ ...REFUSED_JOURNEY, journeyRef: "kvv:22305:E:R:s26:1764" }),
+  ]);
+
+  assert.equal(proxy.requests.length, 1);
+  assert.equal(first.calls[0].timetabledDepartureTime, "2026-10-17T21:05:00.000Z");
+  assert.equal(second.calls[0].timetabledDepartureTime, "2026-10-17T21:25:00.000Z");
+});
+
+test("a refused line is asked by journey again after a while", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: 0 });
+  const proxy = createRefusingProxy();
+  const client = createClient(proxy.fetchFn);
+  await client.fetchTripInfo(REFUSED_JOURNEY);
+
+  t.mock.timers.tick(30 * 60_000);
+  await client.fetchTripInfo(REFUSED_JOURNEY);
+
+  assert.deepEqual(
+    proxy.requests.map((url) => url.pathname),
+    ["/api/trip-info.php", "/api/stop-events.php", "/api/trip-info.php", "/api/stop-events.php"],
+  );
+});
+
+test("a refused journey its arrivals do not list leaves its line asked by journey", async () => {
+  const proxy = createRefusingProxy(() => xml(triasStopEvents(RESPONDED_AT, [])));
+  const client = createClient(proxy.fetchFn);
+
+  await assert.rejects(client.fetchTripInfo(REFUSED_JOURNEY), /nicht gefunden/);
+  await assert.rejects(client.fetchTripInfo(REFUSED_JOURNEY), /nicht gefunden/);
+
+  assert.deepEqual(
+    proxy.requests.map((url) => url.pathname),
+    ["/api/trip-info.php", "/api/stop-events.php", "/api/trip-info.php", "/api/stop-events.php"],
+  );
+});
+
+test("a refused journey without a known last stop stays unread", async () => {
+  const client = createClient(createProxy(() => xml(REFUSED_REPLY)).fetchFn);
+  await assert.rejects(client.fetchTripInfo(JOURNEY), /nicht gefunden/);
 });
 
 test("an unreachable or failing proxy rejects with a TRIAS error", async () => {

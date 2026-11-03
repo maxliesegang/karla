@@ -160,7 +160,7 @@ function parseStatus(service: XmlElement | undefined, hasPrediction: boolean): S
 }
 
 /** `kvv:22305:E:R:s26:1762`: the line ref, then the journey's own code. */
-function readLineRef(journeyRef: string): string | undefined {
+export function readLineRef(journeyRef: string): string | undefined {
   const separator = journeyRef.lastIndexOf(":");
   if (separator <= 0 || separator === journeyRef.length - 1) return undefined;
   return journeyRef.slice(0, separator);
@@ -295,6 +295,12 @@ function parseStopEvent(
   };
 }
 
+/** A stop event board as its errors name it. */
+export const describeStopEventBoard = (
+  stopPointId: string,
+  eventKind: "departure" | "arrival" = "departure",
+): string => `${eventKind === "arrival" ? "Ankunftstafel" : "Abfahrtstafel"} ${stopPointId}`;
+
 /**
  * A stop's board. TRIAS states no serving lines, so they stay empty; the source learns them from
  * observed dated journeys.
@@ -304,7 +310,7 @@ export function parseTriasStopEvents(
   stopPointId: string,
   eventKind: "departure" | "arrival" = "departure",
 ): FeedStopEventBoard {
-  const description = `Abfahrtstafel ${stopPointId}`;
+  const description = describeStopEventBoard(stopPointId, eventKind);
   const { serverTime, response } = readDelivery(xml, description, "StopEventResponse");
   const errors = readErrorCodes(response);
   const hasUnexpectedError = childrenNamed(response, "ErrorMessage").some(
@@ -412,6 +418,17 @@ function findRowCallIndex(calls: readonly FeedCall[], rowCall: RowCallRef): numb
   return rowCallIndex >= 0 ? rowCallIndex : calls.findIndex(atStop);
 }
 
+/** The feed's answer for a journey ref it does not resolve, though its boards list it. */
+const INVALID_JOURNEY_REF_ERROR = "ERROR_INVALID_JOURNEY_REF";
+
+/** The feed refused the journey ref itself, as it does all of some lines' (`docs/trias-api.md`). */
+export class RefusedJourneyRefError extends TriasError {
+  constructor(message: string, options?: ErrorOptions) {
+    super(message, options);
+    this.name = "RefusedJourneyRefError";
+  }
+}
+
 /** Validates the echoed journey: a failed lookup is an HTTP 200 carrying an error code. */
 export function parseTriasTripInfo(
   xml: string,
@@ -422,6 +439,9 @@ export function parseTriasTripInfo(
   const { serverTime, response } = readDelivery(xml, description, "TripInfoResponse");
   const result = child(response, "TripInfoResult");
   const service = child(result, "Service");
+  if (!result && readErrorCodes(response).includes(INVALID_JOURNEY_REF_ERROR)) {
+    throw new RefusedJourneyRefError(`${description}: nicht gefunden`);
+  }
   if (!result || textAt(service, "JourneyRef") !== journey.journeyRef) {
     throw new TriasError(`${description}: nicht gefunden`);
   }
@@ -432,10 +452,38 @@ export function parseTriasTripInfo(
     ...childrenNamed(result, "OnwardCall"),
   ].flatMap((element) => parseCall(element, false, context) ?? []);
   if (calls.length === 0) throw new TriasError(`${description}: keine Halte`);
+  return toTripInfo(serverTime, calls, parseStatus(service, false), rowCall);
+}
+
+/**
+ * A dated journey's calls as an arrival board at its last stop carries them: the reading of a
+ * journey whose ref the feed refuses. The board lists it until it arrives, with every call before.
+ */
+export function readTripInfoFromArrivals(
+  board: FeedStopEventBoard,
+  journey: DatedJourneyRef,
+  rowCall?: RowCallRef,
+): FeedTripInfo {
+  const arrival = board.stopEvents.find(
+    (stopEvent) =>
+      stopEvent.journeyRef === journey.journeyRef &&
+      stopEvent.operatingDayRef === journey.operatingDayRef,
+  );
+  if (!arrival?.calls?.length) throw new TriasError(`Fahrt ${journey.journeyRef}: nicht gefunden`);
+  // The board marks its own stop, the last; the reading marks the asking row's. Copied, since the
+  // board is shared by every journey of the line asked at once.
+  const calls = arrival.calls.map((call) => ({ ...call, isThisCall: undefined }));
+  return toTripInfo(board.serverTime, calls, arrival.status, rowCall);
+}
+
+function toTripInfo(
+  serverTime: string,
+  calls: FeedCall[],
+  status: StopEventStatus,
+  rowCall: RowCallRef | undefined,
+): FeedTripInfo {
   const rowCallIndex = rowCall ? findRowCallIndex(calls, rowCall) : -1;
   if (rowCallIndex >= 0) calls[rowCallIndex].isThisCall = true;
-
-  const status = parseStatus(service, false);
   return {
     serverTime,
     calls,

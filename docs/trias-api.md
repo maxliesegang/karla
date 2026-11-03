@@ -132,6 +132,15 @@ Measured against KARLA's access with the same requests:
 - A stop with nothing due answers an `ErrorMessage` (code `-4030`, `STOPEVENT_LOCATIONUNSERVED` or
   `STOPEVENT_NOEVENTFOUND`) instead of an empty list.
 - `TripInfoRequest` with `IncludePosition` returned **no `CurrentPosition`**: no vehicle positions.
+- **S5 and S51 refs are refused.** Every `TripInfoRequest` for a `kvv:22305` or `kvv:22351`
+  journey, both directions, answers `ERROR_INVALID_JOURNEY_REF`, though boards list it with that ref
+  (2026-11-03, on KARLA's access, with or without the timetable suffix, timetabled-only too). All
+  other line directions read. An arrival board at the journey's last stop, filtered to its line
+  and with calls, lists it until it arrives with every earlier call, so the client reads such a
+  journey there (`readTripInfoFromArrivals`): 10 rows, about three hours of S5 into Pforzheim,
+  shared by every journey of the line asked at once. Once a line's arrivals have answered for a
+  refused journey, its journeys skip the `TripInfoRequest` for 30 minutes. Such a reading ends when
+  the journey arrives, since the board then drops it.
 
 ### Stops by position
 
