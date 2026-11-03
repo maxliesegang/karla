@@ -1,4 +1,5 @@
 import type { StopEvent } from "../data/transit-types";
+import { isMonitoredDatedJourney } from "./calls";
 
 export function formatPositionDataAge(readAt: number | undefined, now: number): string {
   if (readAt === undefined) return "Datenalter unbekannt";
@@ -14,9 +15,6 @@ export function getVehiclePositionSourceLabel(
   toStopId?: string,
 ): string {
   const calls = datedJourney.calls ?? [];
-  const hasPrediction = calls.some(
-    (call) => call.delayMinutes !== undefined || call.arrivalDelayMinutes !== undefined,
-  );
   const index = calls.findIndex(
     (call, index) => call.stopPlaceId === fromStopId && calls[index + 1]?.stopPlaceId === toStopId,
   );
@@ -25,7 +23,7 @@ export function getVehiclePositionSourceLabel(
   const hasStatedEndpoints =
     (from?.delayMinutes ?? from?.arrivalDelayMinutes) !== undefined &&
     (to?.arrivalDelayMinutes ?? to?.delayMinutes) !== undefined;
-  const source = !hasPrediction
+  const source = !isMonitoredDatedJourney(datedJourney)
     ? "nach Fahrplan"
     : index >= 0 && !hasStatedEndpoints
       ? "mit fortgeschriebener Prognose"

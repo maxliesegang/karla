@@ -7,6 +7,8 @@ import {
   getCountdownReading,
   type CountdownOptions,
   getDepartureTimeReading,
+  UNMONITORED_LABEL,
+  isUnmonitoredStopEvent,
   isStopEventPinned,
   isStopEventSelected,
   type DepartureTimeReading,
@@ -47,7 +49,7 @@ const CORRIDOR_CHIP_LIMIT = 3;
  */
 type CorridorStopEventNote = {
   time: DepartureTimeReading | undefined;
-  /** Only what the heading cannot say: a short end, a boarding place. */
+  /** Only what the heading cannot say: a short end, a boarding place, a missing prediction. */
   text?: string;
   warnings: string[];
 };
@@ -63,6 +65,7 @@ function getCorridorStopEventNote(
   if (!sharedBay && stopEvent.bay) {
     parts.push(formatBayText(stopEvent.bay, stopEvent.bayKind));
   }
+  if (isUnmonitoredStopEvent(stopEvent)) parts.push(UNMONITORED_LABEL);
   // The countdown already says "entfällt".
   const warnings =
     stopEvent.status === "cancelled"

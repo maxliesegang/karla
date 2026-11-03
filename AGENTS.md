@@ -76,7 +76,8 @@ These describe outcomes, not implementations. If a simpler design meets them, pr
 
 ## Data honesty
 
-- Never claim realtime for data that isn't. Without a prediction, a departure reads "nach Fahrplan".
+- Never claim realtime for data that isn't. Without a prediction, a departure reads "ohne Echtzeit"
+  with its time muted, and a vehicle mark is dashed; an estimate from the timetable says "nach Fahrplan".
 - Count minutes against the feed's clock (`lib/feed-clock.ts`), never the device's.
 - A failed refresh keeps the last good board on screen, and the board states its age.
 - Each row has one time: the expected departure instant (`findExpectedDepartureInstant`). The

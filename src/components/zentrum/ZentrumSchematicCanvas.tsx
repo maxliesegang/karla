@@ -30,6 +30,7 @@ import type { ZentrumSchematicOverlay } from "../../lib/zentrum-schematic-overla
 import type { ZentrumStopTravelTag } from "../../lib/zentrum-stop-view";
 import type { ZentrumLineSignReader } from "./line-sign";
 import { getZentrumVehiclePlaceLabel } from "../../lib/zentrum-presentation";
+import { isMonitoredDatedJourney } from "../../lib/calls";
 import { getVehiclePositionSourceLabel } from "../../lib/vehicle-position-presentation";
 import {
   ZentrumSchematicDrawing,
@@ -339,6 +340,7 @@ function ZentrumSchematicVehicleMark({
     transform: getZentrumVehicleTransform(vehicle.path, vehicle.progress),
     "--zentrum-line-color": sign.signColor,
     "--zentrum-vehicle-ink": sign.signInk,
+    "--zentrum-line-tone": sign.textTone,
     "--zentrum-vehicle-angle": `${vehicle.angle}deg`,
   } as CSSProperties;
   return (
@@ -349,6 +351,7 @@ function ZentrumSchematicVehicleMark({
       data-selected={isSelected}
       data-dimmed={dimming === "dimmed" ? "true" : undefined}
       data-departed={dimming === "departed" ? "true" : undefined}
+      data-unmonitored={isMonitoredDatedJourney(vehicle.stopEvent) ? undefined : "true"}
       style={style}
       title={`Linie ${vehicle.lineId} nach ${vehicle.destination}; ${place}; Position geschätzt · ${source}`}
       aria-label={`Linie ${vehicle.lineId} nach ${vehicle.destination}, ${place}, Position geschätzt · ${source}${countdown ? `, fährt an der Haltestelle ${countdown === "jetzt" ? "jetzt" : `in ${countdown}`}` : ""}`}

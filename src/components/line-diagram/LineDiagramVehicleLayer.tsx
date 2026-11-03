@@ -8,6 +8,7 @@ import { useVehicleTrajectoryAnimations } from "../../hooks/vehicle-trajectory-a
 import { useDeviceNow } from "../../hooks/clock";
 import { useMarkPresenceAnimations } from "../../hooks/mark-presence";
 import type { MarkPresence } from "../../lib/mark-presence";
+import { isMonitoredDatedJourney } from "../../lib/calls";
 import { getVehiclePositionSourceLabel } from "../../lib/vehicle-position-presentation";
 import { getVehicleLeftOffset, type VehicleLayerGeometry } from "./layout";
 
@@ -199,6 +200,7 @@ function LineDiagramVehicleLayerView({
               `direction-${directionArrow === "↓" ? "down" : "up"}`,
               isOtherDatedJourney && "other-journey",
               phase !== "running" && "standing",
+              !isMonitoredDatedJourney(stopEvent) && "unmonitored",
               openMarkerKey === markerKey && "open",
               isSelected && "selected",
               branchTransferKeys?.has(markerKey) && "branch-transfer",
@@ -215,6 +217,7 @@ function LineDiagramVehicleLayerView({
                   ? {
                       "--line-color": markerLine.signColor,
                       "--line-text": markerLine.signInk,
+                      "--line-tone": markerLine.textTone,
                     }
                   : {}),
               } as CSSProperties

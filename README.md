@@ -162,7 +162,8 @@ service share a route, both ends are named (`Richtung Ettlingen → Bad Herrenal
 ### Honesty rules
 
 - Countdowns are counted against the feed's clock, not the device's.
-- Without a prediction a departure reads "nach Fahrplan"; realtime is never claimed.
+- Without a prediction a departure reads "ohne Echtzeit" and a vehicle mark is dashed; realtime is
+  never claimed.
 - A failed refresh keeps the last readable board with its age ("Stand 14:03 · seit 6 Min ohne
   Aktualisierung"); past ten minutes the failure itself is the answer.
 - Cancellations, diversions, and operating notes are shown, never hidden.

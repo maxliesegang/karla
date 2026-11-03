@@ -25,6 +25,9 @@ export function formatClockTime(value: string | Date): string {
   return Number.isNaN(parsed.getTime()) ? "–" : clockFormat.format(parsed);
 }
 
+/** A time without a prediction; "nach Fahrplan" read as "on schedule". */
+export const UNMONITORED_LABEL = "ohne Echtzeit";
+
 /** A spoken deviation; `+3` reads as two unrelated tokens. */
 function getDeviationPhrase(delayMinutes: number): string {
   const minutes = Math.abs(delayMinutes);
@@ -59,7 +62,7 @@ function getPublishedTimeReading(
     return {
       expectedTime: timetabledClockTime,
       punctuality: "unmonitored",
-      accessibilityLabel: `${timetabledClockTime} nach Fahrplan`,
+      accessibilityLabel: `${timetabledClockTime}, ${UNMONITORED_LABEL}`,
     };
   }
   if (delayMinutes === 0) {
@@ -112,7 +115,16 @@ export function getDepartureTimeReading(
 }
 
 /**
- * The punctuality column, only for what the time cannot say: "nach Fahrplan" for an unmonitored
+ * A running journey whose time no prediction stands behind, captioned `UNMONITORED_LABEL`. A
+ * cancelled one has no time to doubt.
+ */
+export const isUnmonitoredStopEvent = (
+  stopEvent: DepartureTimeFacts & Pick<StopEvent, "status">,
+): boolean =>
+  stopEvent.status !== "cancelled" && findPublishedDelayMinutes(stopEvent) === undefined;
+
+/**
+ * The punctuality column, only for what the time cannot say: "ohne Echtzeit" for an unmonitored
  * journey. An on-time journey needs no word, and a deviation is already in the time.
  */
 export function getStopEventStatusLabel(stopEvent: StopEvent): string | undefined {
@@ -120,7 +132,7 @@ export function getStopEventStatusLabel(stopEvent: StopEvent): string | undefine
   // A diversion outranks punctuality.
   if (stopEvent.status === "diverted") return "Umleitung";
   // The same deviation the time was published from.
-  if (findPublishedDelayMinutes(stopEvent) === undefined) return "nach Fahrplan";
+  if (isUnmonitoredStopEvent(stopEvent)) return UNMONITORED_LABEL;
   return undefined;
 }
 

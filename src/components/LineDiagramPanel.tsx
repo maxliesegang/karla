@@ -335,7 +335,8 @@ export function LineDiagramPanel({
                 <span aria-hidden="true">{totalVehicleCount}</span>
               </summary>
               <span className="line-diagram-legend-tooltip">
-                Positionen aus den laufenden Fahrten geschätzt
+                Positionen aus den laufenden Fahrten geschätzt · gestrichelt: ohne Echtzeit, nach
+                Fahrplan
               </span>
             </details>
           )}

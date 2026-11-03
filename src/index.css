@@ -1516,6 +1516,14 @@ button.brand:active .brand-mark,
   transform: translate(-50%, -50%);
   border-radius: 50%;
 }
+/* No call states a prediction: drawn open and dashed, as the line diagram draws it. */
+.zentrum-schematic-vehicle[data-unmonitored="true"] {
+  border: calc(var(--zentrum-vehicle-size) * 0.16) dashed var(--zentrum-line-tone);
+  background: color-mix(in srgb, var(--zentrum-line-color) 18%, var(--surface));
+}
+.zentrum-schematic-vehicle[data-unmonitored="true"] i {
+  border-color: var(--zentrum-line-tone);
+}
 .zentrum-schematic-vehicle[data-selected="true"] {
   box-shadow: 0 0 0 calc(var(--zentrum-vehicle-size) * 0.5)
     color-mix(in srgb, var(--zentrum-line-color) 28%, transparent);
@@ -3516,6 +3524,10 @@ button.brand:active .brand-mark,
   color: var(--ink);
   font-weight: 750;
 }
+/* No prediction: muted, so it does not read as a confirmed time. */
+.departure-expected-time.unmonitored {
+  color: var(--ink-soft);
+}
 .departure-expected-time.late {
   color: var(--warning-ink);
 }
@@ -4581,6 +4593,13 @@ button.line-diagram-bundle-option:focus-visible {
   background: color-mix(in srgb, var(--line-color) 24%, var(--surface));
   border-radius: 4px;
   color: var(--ink);
+}
+/* No call states a prediction: the timetable put the mark here, so it is drawn open and dashed. */
+.line-diagram-vehicle-layer .line-diagram-vehicle.unmonitored {
+  background: color-mix(in srgb, var(--line-color) 18%, var(--surface));
+  color: var(--ink);
+  outline: 2px dashed var(--line-tone, var(--ink));
+  outline-offset: -2px;
 }
 /* Where the journey is going, opened out of the mark itself.
  *
@@ -5660,6 +5679,19 @@ button.line-diagram-bundle-option:focus-visible {
   font-weight: 700;
   font-variant-numeric: tabular-nums;
 }
+/* A time without a prediction is muted and captioned, so the board does not pass it off as live. */
+.station-board-time.unmonitored {
+  color: var(--ink-soft);
+}
+.station-board-time:has(small) {
+  text-align: right;
+}
+.station-board-time small {
+  display: block;
+  font-size: 0.5em;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
 /* The one time the board publishes is the one it expects — the countdown beside it agrees. */
 .station-board-time.late,
 .station-board-time.early {
@@ -5757,6 +5789,11 @@ button.line-diagram-bundle-option:focus-visible {
   .station-board-platform small {
     display: inline;
     margin-right: 0.3em;
+    font-size: 0.75em;
+  }
+  .station-board-time small {
+    display: inline;
+    margin-left: 0.3em;
     font-size: 0.75em;
   }
   .station-board-countdown {

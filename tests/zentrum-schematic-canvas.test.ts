@@ -197,7 +197,9 @@ for (const atStation of [true, false]) {
       const marks = container.querySelectorAll<HTMLButtonElement>(".zentrum-schematic-vehicle");
       assert.equal(marks.length, 2);
       assert.match(marks[0].title, /nach Fahrplan/);
+      assert.equal(marks[0].dataset.unmonitored, "true");
       assert.match(marks[1].title, /3 min alt · Aktualisierung fehlgeschlagen/);
+      assert.equal(marks[1].dataset.unmonitored, undefined);
       assert.equal(container.querySelector(".zentrum-schematic-stop-vehicles"), null);
       for (let index = 0; index < marks.length; index += 1) {
         await act(async () => marks[index].click());

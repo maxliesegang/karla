@@ -66,7 +66,7 @@ test("a journey the feed made no prediction for still reads as unmonitored rathe
 
   assert.equal(reading?.punctuality, "unmonitored");
   assert.equal(reading?.timetabledTime, undefined);
-  assert.equal(getStopEventStatusLabel(stopEvent), "nach Fahrplan");
+  assert.equal(getStopEventStatusLabel(stopEvent), "ohne Echtzeit");
 });
 
 test("a cancelled journey is moved by neither the prediction nor the delay", () => {

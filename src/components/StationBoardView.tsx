@@ -6,6 +6,8 @@ import {
   getCountdownReading,
   getStopEventAccessibilityLabel,
   getDepartureTimeReading,
+  isUnmonitoredStopEvent,
+  UNMONITORED_LABEL,
   getViaSummary,
 } from "../lib/stop-event-presentation";
 import { getBoardAgeMs, getCountdownMinutes } from "../lib/feed-clock";
@@ -75,6 +77,7 @@ function StationBoardRow({
       {/* From afar a struck time looks broken, so only the expected time shows. */}
       <span className={classNames("station-board-time", timeReading?.punctuality)}>
         {timeReading?.expectedTime ?? "–"}
+        {isUnmonitoredStopEvent(stopEvent) && <small>{UNMONITORED_LABEL}</small>}
       </span>
       {/* On a whole-stop board the word captions the ambiguous code. */}
       <span className="station-board-platform">

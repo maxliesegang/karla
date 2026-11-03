@@ -1,5 +1,10 @@
 import type { StopEvent, Call } from "../data/transit-types";
-import { collapseTurnaroundCalls, statesDatedJourneyEnd, statesDatedJourneyStart } from "./calls";
+import {
+  collapseTurnaroundCalls,
+  isMonitoredDatedJourney,
+  statesDatedJourneyEnd,
+  statesDatedJourneyStart,
+} from "./calls";
 import { getCallShiftMs, getDatedJourneyTimeline } from "./dated-journey-timeline";
 import { getDatedJourneyMarkKey } from "./journeys";
 
@@ -227,12 +232,6 @@ const isMinuteGrain = (calls: readonly Call[]): boolean =>
 function getStandingEnd(here: TimedCall): number {
   return Math.max(here.arrival, here.departure);
 }
-
-/** A stated deviation, including zero, permits a new waiting mark at the origin. */
-const isMonitoredDatedJourney = (stopEvent: StopEvent): boolean =>
-  (stopEvent.calls ?? []).some(
-    (call) => call.delayMinutes !== undefined || call.arrivalDelayMinutes !== undefined,
-  );
 
 /** Where the feed says a dated journey begins and ends, as the stops those two calls resolve to. */
 type DatedJourneyEndStops = { startStopId?: string; endStopId?: string };

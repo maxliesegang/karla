@@ -242,6 +242,12 @@ export const statesDatedJourneyStart = (call: Call | undefined): boolean =>
 export const statesDatedJourneyEnd = (call: Call | undefined): boolean =>
   call?.timetabledArrivalTime !== undefined && call.timetabledDepartureTime === undefined;
 
+/** A stated deviation on any call, zero included; the board row's own prediction does not count. */
+export const isMonitoredDatedJourney = ({ calls }: Pick<StopEvent, "calls">): boolean =>
+  (calls ?? []).some(
+    (call) => call.delayMinutes !== undefined || call.arrivalDelayMinutes !== undefined,
+  );
+
 /**
  * When the dated journey is expected to be over: the last call's time plus its deviation. No grace
  * period; each caller decides how long a finished dated journey is worth holding.
