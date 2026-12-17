@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { TriasClient } from "../src/data/trias-client.ts";
-import { TriasError } from "../src/data/trias-parsers.ts";
+import { OtherDatedJourneyError, TriasError } from "../src/data/trias-parsers.ts";
 import { triasReply, triasStopEvent, triasStopEvents, triasTripInfo } from "./support/trias.ts";
 
 const RESPONDED_AT = "2026-10-17T21:01:46Z";
@@ -140,7 +140,7 @@ test("a journey's reading and its route asked at once share one journey request"
   const [journey, route] = await Promise.all([
     client.fetchTripInfo(JOURNEY, {
       stopPointId: "de:08212:37",
-      timetabledTime: "2026-10-17T22:07:00Z",
+      timetabledTime: "2026-10-17T21:07:00Z",
     }),
     client.fetchLineRoute(JOURNEY),
   ]);
@@ -149,6 +149,60 @@ test("a journey's reading and its route asked at once share one journey request"
   // Once settled, the next reading asks again.
   assert.equal(proxy.requests.length, 2);
   assert.equal(journey.calls.length, route.length);
+});
+
+/**
+ * A feed that dates a journey past midnight by its calls' day, but answers the day as the journey's
+ * start: asked for the 18th, it answers the run starting a day later.
+ */
+const createMidnightProxy = () =>
+  createProxy((url) =>
+    url.searchParams.get("day") === "2026-10-17"
+      ? journeyReply()
+      : xml(
+          triasTripInfo(RESPONDED_AT, {
+            previous: [
+              {
+                ref: "de:08212:39:1:1",
+                name: "KA Mühlburger Tor",
+                departure: { timetabled: "2026-10-18T21:05:00Z" },
+              },
+            ],
+          }),
+        ),
+  );
+const PAST_MIDNIGHT_JOURNEY = { ...JOURNEY, operatingDayRef: "2026-10-18" };
+const MUEHLBURGER_TOR_CALL = { stopPointId: "de:08212:39", timetabledTime: "2026-10-17T21:05:00Z" };
+
+test("a journey answered on another day is asked for on the day before, once", async () => {
+  const proxy = createMidnightProxy();
+  const client = createClient(proxy.fetchFn);
+
+  const reading = await client.fetchTripInfo(PAST_MIDNIGHT_JOURNEY, MUEHLBURGER_TOR_CALL);
+  // The day that answered is asked first from then on.
+  await client.fetchTripInfo(PAST_MIDNIGHT_JOURNEY, MUEHLBURGER_TOR_CALL);
+
+  assert.equal(reading.calls[0].timetabledDepartureTime, "2026-10-17T21:05:00.000Z");
+  assert.equal(reading.calls[0].isThisCall, true);
+  assert.deepEqual(
+    proxy.requests.map((url) => url.searchParams.get("day")),
+    ["2026-10-18", "2026-10-17", "2026-10-17"],
+  );
+});
+
+test("a journey neither its day nor the day before answers with its row's call stays unread", async () => {
+  const proxy = createMidnightProxy();
+  const client = createClient(proxy.fetchFn);
+  const elsewhere = { stopPointId: "de:08212:39", timetabledTime: "2026-10-17T21:35:00Z" };
+
+  await assert.rejects(
+    client.fetchTripInfo(PAST_MIDNIGHT_JOURNEY, elsewhere),
+    OtherDatedJourneyError,
+  );
+  assert.deepEqual(
+    proxy.requests.map((url) => url.searchParams.get("day")),
+    ["2026-10-18", "2026-10-17"],
+  );
 });
 
 const REFUSED_REPLY = triasReply(

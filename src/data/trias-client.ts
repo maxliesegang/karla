@@ -11,6 +11,7 @@ import {
   type RowCallRef,
 } from "./feed";
 import {
+  OtherDatedJourneyError,
   RefusedJourneyRefError,
   TriasError,
   describeStopEventBoard,
@@ -20,6 +21,7 @@ import {
   readTripInfoFromArrivals,
   readLineRef,
 } from "./trias-parsers";
+import { ReadingCache } from "./reading-cache";
 import { SharedRequests } from "./request-sharing";
 import type { Bounds } from "./network-scope";
 
@@ -35,6 +37,10 @@ const PROXY_ROW_LIMIT = 60;
 const DESTINATION_ARRIVAL_LIMIT = 10;
 /** How long a line direction found refused skips the journey request before trying it again. */
 const REFUSED_LINE_REF_RETRY_MS = 30 * 60_000;
+/** Dated journeys whose day before answered, kept past any journey's length. */
+const ANSWERING_DAY_CAPACITY = 512;
+const ANSWERING_DAY_MAX_AGE_MS = 6 * 60 * 60_000;
+const DAY_MS = 24 * 60 * 60_000;
 
 export type TriasClientOptions = {
   /** The proxy's `api/` directory, absolute or relative to the page. */
@@ -55,6 +61,11 @@ export class TriasClient implements Feed {
    * journeys go to their destination's arrivals directly.
    */
   private readonly refusedLineRefsUntil = new Map<string, number>();
+  /** The `OperatingDayRef` a dated journey's trip info answers on, where it is not its own. */
+  private readonly answeringDays = new ReadingCache<string>(
+    ANSWERING_DAY_CAPACITY,
+    ANSWERING_DAY_MAX_AGE_MS,
+  );
 
   constructor(options: TriasClientOptions) {
     this.proxyUrl = new URL(options.proxyUrl, globalThis.location?.href ?? "http://localhost/");
@@ -98,7 +109,34 @@ export class TriasClient implements Feed {
     }
   }
 
+  /**
+   * Boards date a journey past midnight by its call's day; the trip info reads the day as its
+   * start's. An answer without the row's call is asked for once on the day before.
+   */
   private async fetchTripInfoByRef(
+    journey: DatedJourneyRef,
+    rowCall: RowCallRef | undefined,
+  ): Promise<FeedTripInfo> {
+    const key = getDatedJourneyId(journey);
+    const answeringDay = this.answeringDays.get(key);
+    if (answeringDay) {
+      return this.fetchTripInfoOnDay({ ...journey, operatingDayRef: answeringDay }, rowCall);
+    }
+    try {
+      return await this.fetchTripInfoOnDay(journey, rowCall);
+    } catch (error) {
+      if (!(error instanceof OtherDatedJourneyError)) throw error;
+      const dayBefore = getDayBefore(journey.operatingDayRef);
+      const tripInfo = await this.fetchTripInfoOnDay(
+        { ...journey, operatingDayRef: dayBefore },
+        rowCall,
+      );
+      this.answeringDays.set(key, dayBefore);
+      return tripInfo;
+    }
+  }
+
+  private async fetchTripInfoOnDay(
     journey: DatedJourneyRef,
     rowCall: RowCallRef | undefined,
   ): Promise<FeedTripInfo> {
@@ -241,7 +279,9 @@ const RATE_LIMIT_MESSAGE = "TRIAS-Anfragelimit erreicht; erneuter Versuch späte
 const advance = (serverTime: string, ageMs: number): string =>
   ageMs > 0 ? new Date(Date.parse(serverTime) + ageMs).toISOString() : serverTime;
 
-/** `YYYYMMDD` as TRIAS's `YYYY-MM-DD`. */
+const getDayBefore = (operatingDayRef: string): string =>
+  new Date(Date.parse(`${operatingDayRef}T00:00:00Z`) - DAY_MS).toISOString().slice(0, 10);
+
 function chunk<T>(values: readonly T[], size: number): T[][] {
   const chunks: T[][] = [];
   for (let index = 0; index < values.length; index += size) {

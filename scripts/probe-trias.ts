@@ -128,7 +128,16 @@ class TriasProbe {
       const name = `${String(this.responseCount).padStart(2, "0")}-${label}.xml`;
       await writeFile(join(this.outDir, name), body.replaceAll(this.requestorRef, "REDACTED"));
     }
-    return { status: response.status, elapsedMs, body, document: parseXml(body) };
+    return { status: response.status, elapsedMs, body, document: parseReply(body) };
+  }
+}
+
+/** A reply that is not XML (an HTML error page) reads as an empty document. */
+function parseReply(body: string): XmlElement {
+  try {
+    return parseXml(body);
+  } catch {
+    return parseXml("<NotXml/>");
   }
 }
 
@@ -322,6 +331,11 @@ async function probeTripInfo(probe: TriasProbe, events: readonly StopEvent[]) {
   );
   const errors = readErrors(response.document);
   if (errors.length) console.log("errors:", errors);
+  const answeredRef = textOf(response.document, "TripInfoResult", "Service", "JourneyRef");
+  console.log(
+    `answered JourneyRef ${answeredRef ?? "?"}`,
+    answeredRef === event.journeyRef ? "(as asked)" : "(differs from the board's)",
+  );
   const previous = findAll(response.document, "TripInfoResult", "PreviousCall").length;
   const onward = findAll(response.document, "TripInfoResult", "OnwardCall").length;
   console.log(

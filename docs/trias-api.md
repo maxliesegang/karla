@@ -113,6 +113,18 @@ Measured against KARLA's access with the same requests:
 - A stop-level DHID (`de:08212:1004`) is accepted as `StopPointRef` and answers that stop's bays.
 - A journey calling twice at one stop (Europaplatz Gleis 6 then Gleis 4) appears as two stop
   events.
+- **The timetable period segment drifts.** A `JourneyRef`'s fifth segment names the timetable
+  period (`s26`, `j27`). After the change of 13 December 2026, boards name
+  `kvv:21003:E:H:j27:1501` and a `TripInfoRequest` for it answers `kvv:21003:E:H:s26:1501` with
+  the same calls (KARLA's access, 2026-12-17; a new line, `kvv:40970`, answers `j27`). KARLA
+  compares refs without that segment (`isSameJourneyRef`); `npm run probe:trias` reports the
+  answered ref.
+- **Boards and trip info read `OperatingDayRef` apart past midnight.** A board dates a journey
+  that started before midnight by its call's day (`2026-12-18` for a 23:21 start calling at
+  00:01); a `TripInfoRequest` reads the day as its start's and answers the run a day later, at the
+  same times (2026-12-17, 16 of 63 journeys at the Zentrum shortly before midnight). An answer
+  counts only if it holds the asking row's call at its timetabled time; else the client asks once
+  for the day before and keeps that day for the journey (`OtherDatedJourneyError`).
 
 ## Requests
 
@@ -182,9 +194,10 @@ proxy, and `src/data/trias-parsers.ts` decodes them into the feed model (`src/da
   (`NetworkScope`) are observed, credited to serving directions and completed by coverage reads.
 - Rail is `lightRail` (S-Bahn, rail replacement), `regionalRail` or `longDistanceRail` by its
   submode. A long-distance train is named by category and number (`ICE 377`, `readTrainName`).
-- `JourneyRef` is the journey; split at its last colon, it gives the line ref. A dated journey is
-  its `JourneyRef` on its `OperatingDayRef`, which is all a `TripInfoRequest` needs; the asking
-  row's own call is found by stop point and timetabled time.
+- `JourneyRef` is the journey; split at its last colon, it gives the line ref. The trip info's
+  answer is matched to it without the timetable period. A dated journey is its `JourneyRef` on
+  its `OperatingDayRef`, which is all a `TripInfoRequest` needs; the asking row's own call is
+  found by stop point and timetabled time.
 - `EstimatedTime` is the prediction; its absence means "nach Fahrplan". An `EstimatedTime` more
   than three hours ahead is not one, nor one equal to the timetable in `frb:` or `din:`. Delays are
   the predictions' rounded minutes; times stay to the second, and only `kvv:` and `frb:`

@@ -166,6 +166,28 @@ export function readLineRef(journeyRef: string): string | undefined {
   return journeyRef.slice(0, separator);
 }
 
+/** Pool, line, variant, direction, timetable period, journey code. */
+const JOURNEY_REF_SEGMENT_COUNT = 6;
+const TIMETABLE_PERIOD_SEGMENT = 4;
+
+/**
+ * Whether two `JourneyRef`s name one journey. The timetable period (`s26` in
+ * `kvv:22305:E:R:s26:1762`) is not compared: past a timetable change the trip info may answer the
+ * period before the one the boards name (`docs/trias-api.md`).
+ */
+export function isSameJourneyRef(left: string, right: string): boolean {
+  if (left === right) return true;
+  const leftSegments = left.split(":");
+  const rightSegments = right.split(":");
+  return (
+    leftSegments.length === JOURNEY_REF_SEGMENT_COUNT &&
+    rightSegments.length === JOURNEY_REF_SEGMENT_COUNT &&
+    leftSegments.every(
+      (segment, index) => index === TIMETABLE_PERIOD_SEGMENT || segment === rightSegments[index],
+    )
+  );
+}
+
 type Delivery = { serverTime: string; response: XmlElement };
 
 function readDelivery(xml: string, requestDescription: string, responseName: string): Delivery {
@@ -404,18 +426,16 @@ const readInstant = (value: string | undefined): string[] => {
   return Number.isFinite(instant) ? [new Date(instant).toISOString()] : [];
 };
 
-/** The row's call: its stop at its timetabled instant, else its stop. */
+/** The row's call: its stop at its timetabled instant. */
 function findRowCallIndex(calls: readonly FeedCall[], rowCall: RowCallRef): number {
-  const atStop = (call: FeedCall) => call.stopPointId === rowCall.stopPointId;
   const instant = Date.parse(rowCall.timetabledTime);
-  const rowCallIndex = calls.findIndex(
+  return calls.findIndex(
     (call) =>
-      atStop(call) &&
+      call.stopPointId === rowCall.stopPointId &&
       [call.timetabledDepartureTime, call.timetabledArrivalTime].some(
         (time) => time !== undefined && Date.parse(time) === instant,
       ),
   );
-  return rowCallIndex >= 0 ? rowCallIndex : calls.findIndex(atStop);
 }
 
 /** The feed's answer for a journey ref it does not resolve, though its boards list it. */
@@ -426,6 +446,17 @@ export class RefusedJourneyRefError extends TriasError {
   constructor(message: string, options?: ErrorOptions) {
     super(message, options);
     this.name = "RefusedJourneyRefError";
+  }
+}
+
+/**
+ * The answer lacks the asking row's own call at its timetabled time: it is another dated journey,
+ * such as the run a day later (`docs/trias-api.md`).
+ */
+export class OtherDatedJourneyError extends TriasError {
+  constructor(message: string, options?: ErrorOptions) {
+    super(message, options);
+    this.name = "OtherDatedJourneyError";
   }
 }
 
@@ -442,7 +473,7 @@ export function parseTriasTripInfo(
   if (!result && readErrorCodes(response).includes(INVALID_JOURNEY_REF_ERROR)) {
     throw new RefusedJourneyRefError(`${description}: nicht gefunden`);
   }
-  if (!result || textAt(service, "JourneyRef") !== journey.journeyRef) {
+  if (!result || !isSameJourneyRef(textAt(service, "JourneyRef") ?? "", journey.journeyRef)) {
     throw new TriasError(`${description}: nicht gefunden`);
   }
 
@@ -452,7 +483,7 @@ export function parseTriasTripInfo(
     ...childrenNamed(result, "OnwardCall"),
   ].flatMap((element) => parseCall(element, false, context) ?? []);
   if (calls.length === 0) throw new TriasError(`${description}: keine Halte`);
-  return toTripInfo(serverTime, calls, parseStatus(service, false), rowCall);
+  return toTripInfo(description, serverTime, calls, parseStatus(service, false), rowCall);
 }
 
 /**
@@ -466,24 +497,35 @@ export function readTripInfoFromArrivals(
 ): FeedTripInfo {
   const arrival = board.stopEvents.find(
     (stopEvent) =>
-      stopEvent.journeyRef === journey.journeyRef &&
+      stopEvent.journeyRef !== undefined &&
+      isSameJourneyRef(stopEvent.journeyRef, journey.journeyRef) &&
       stopEvent.operatingDayRef === journey.operatingDayRef,
   );
   if (!arrival?.calls?.length) throw new TriasError(`Fahrt ${journey.journeyRef}: nicht gefunden`);
   // The board marks its own stop, the last; the reading marks the asking row's. Copied, since the
   // board is shared by every journey of the line asked at once.
   const calls = arrival.calls.map((call) => ({ ...call, isThisCall: undefined }));
-  return toTripInfo(board.serverTime, calls, arrival.status, rowCall);
+  return toTripInfo(
+    `Fahrt ${journey.journeyRef}`,
+    board.serverTime,
+    calls,
+    arrival.status,
+    rowCall,
+  );
 }
 
 function toTripInfo(
+  description: string,
   serverTime: string,
   calls: FeedCall[],
   status: StopEventStatus,
   rowCall: RowCallRef | undefined,
 ): FeedTripInfo {
-  const rowCallIndex = rowCall ? findRowCallIndex(calls, rowCall) : -1;
-  if (rowCallIndex >= 0) calls[rowCallIndex].isThisCall = true;
+  if (rowCall) {
+    const rowCallIndex = findRowCallIndex(calls, rowCall);
+    if (rowCallIndex < 0) throw new OtherDatedJourneyError(`${description}: andere Fahrt`);
+    calls[rowCallIndex].isThisCall = true;
+  }
   return {
     serverTime,
     calls,

@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
+  OtherDatedJourneyError,
   RefusedJourneyRefError,
   TriasError,
   parseTriasLocations,
@@ -422,6 +423,41 @@ test("a journey marks the call its row was read at", () => {
   assert.equal(journey.status, undefined);
 });
 
+test("a journey answered under another timetable period is the journey asked for", () => {
+  // After a timetable change, boards name `…:j27:1762` and the trip info answers `…:s26:1762`.
+  for (const [asked, answered] of [
+    ["kvv:22305:E:R:j27:1762", "kvv:22305:E:R:s26:1762"],
+    ["kvv:22305:E:R:s26:1762", "kvv:22305:E:R:j27:1762"],
+  ]) {
+    const journey = parseTriasTripInfo(
+      triasTripInfo(RESPONDED_AT, {
+        previous: [MARKTPLATZ, KRONENPLATZ],
+        onward: [PFORZHEIM],
+        service: { journeyRef: answered },
+      }),
+      { ...JOURNEY, journeyRef: asked },
+      ROW_CALL,
+    );
+    assert.equal(journey.calls.length, 3);
+    assert.equal(journey.calls.find(({ isThisCall }) => isThisCall)?.stopPointId, "de:08212:1002");
+  }
+});
+
+test("an answer without the row's own call at its timetabled time is another dated journey", () => {
+  const dayLater = (call: TriasCall): TriasCall => ({
+    ...call,
+    arrival: call.arrival && { timetabled: call.arrival.timetabled.replace("-17T", "-18T") },
+    departure: call.departure && { timetabled: call.departure.timetabled.replace("-17T", "-18T") },
+  });
+  const reply = triasTripInfo(RESPONDED_AT, {
+    previous: [MARKTPLATZ, KRONENPLATZ].map(dayLater),
+    onward: [dayLater(PFORZHEIM)],
+  });
+  assert.throws(() => parseTriasTripInfo(reply, JOURNEY, ROW_CALL), OtherDatedJourneyError);
+  // A route asks without a row: any day's calls name the stops.
+  assert.equal(parseTriasTripInfo(reply, JOURNEY).calls.length, 3);
+});
+
 test("a journey answered for another journey, or with an error code, was not found", () => {
   assert.throws(
     () =>
@@ -434,6 +470,20 @@ test("a journey answered for another journey, or with an error code, was not fou
       ),
     (error) => !(error instanceof RefusedJourneyRefError) && /nicht gefunden/.test(String(error)),
   );
+  for (const journeyRef of [
+    "kvv:22305:E:H:j27:1762",
+    "kvv:22304:E:R:j27:1762",
+    "vvs:22305:E:R:j27:1762",
+  ]) {
+    assert.throws(
+      () =>
+        parseTriasTripInfo(
+          triasTripInfo(RESPONDED_AT, { previous: [MARKTPLATZ], service: { journeyRef } }),
+          JOURNEY,
+        ),
+      /nicht gefunden/,
+    );
+  }
   // The refusal is told apart: the client reads such a journey elsewhere.
   assert.throws(
     () =>
@@ -495,6 +545,26 @@ test("a refused journey reads its calls from its row on its destination's arriva
     false,
   );
   assert.equal(unmarked.status, undefined);
+});
+
+test("a refused journey is found on its destination's arrivals under another timetable period", () => {
+  const journey = readTripInfoFromArrivals(
+    destinationArrivals({ operatingDay: "2026-10-17" }),
+    { ...JOURNEY, journeyRef: "kvv:22305:E:R:j27:1762" },
+    ROW_CALL,
+  );
+  assert.equal(journey.calls.length, 3);
+});
+
+test("a refused journey's arrival without the row's own call is another dated journey", () => {
+  assert.throws(
+    () =>
+      readTripInfoFromArrivals(destinationArrivals({ operatingDay: "2026-10-17" }), JOURNEY, {
+        ...ROW_CALL,
+        timetabledTime: "2026-10-18T21:02:30.000Z",
+      }),
+    OtherDatedJourneyError,
+  );
 });
 
 test("a refused journey its destination does not list on its day was not found", () => {
