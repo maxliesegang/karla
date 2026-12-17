@@ -12,8 +12,12 @@ error_reporting(E_ALL);
 const TRIAS_ENDPOINT = 'https://projekte.kvv-efa.de/liesegangtrias/trias';
 const UPSTREAM_TIMEOUT_SECONDS = 15;
 const CACHE_TTL_SECONDS = 15;
-/** Upstream requests per minute and client; answers from the cache are not counted. */
-const RATE_LIMIT_PER_MINUTE = 300;
+/**
+ * Upstream requests per minute and client address, unless `rateLimitPerMinute` is configured;
+ * answers from the cache are not counted. One client opening the Zentrum asks about 320 a minute,
+ * and several clients may share one address.
+ */
+const DEFAULT_RATE_LIMIT_PER_MINUTE = 1200;
 const PRUNE_AFTER_SECONDS = 7200;
 /** Other origins of the same app; the proxy's own origin needs no CORS. */
 const ALLOWED_ORIGINS = ['https://maxliesegang.github.io'];
@@ -47,11 +51,21 @@ set_exception_handler(static function (Throwable $error): void {
     fail(500, 'internal error');
 });
 
+/** `trias-config.php` beside the webroot, read once per request. */
+function proxy_config(): array
+{
+    static $config = null;
+    if ($config === null) {
+        $configPath = private_dir() . '/trias-config.php';
+        $read = is_file($configPath) ? require $configPath : [];
+        $config = is_array($read) ? $read : [];
+    }
+    return $config;
+}
+
 function requestor_ref(): string
 {
-    $configPath = private_dir() . '/trias-config.php';
-    $config = is_file($configPath) ? require $configPath : [];
-    $ref = $config['requestorRef'] ?? getenv('TRIAS_REQUESTOR_REF') ?: '';
+    $ref = proxy_config()['requestorRef'] ?? getenv('TRIAS_REQUESTOR_REF') ?: '';
     if (!is_string($ref) || !preg_match('/^[A-Za-z0-9]+$/', $ref)) {
         error_log('trias proxy: requestor ref missing or malformed');
         fail(503, 'not configured');
@@ -69,6 +83,12 @@ function cache_dir(): string
 }
 
 /** A fixed window per client; addresses are stored only as salted hashes. */
+function rate_limit_per_minute(): int
+{
+    $limit = proxy_config()['rateLimitPerMinute'] ?? DEFAULT_RATE_LIMIT_PER_MINUTE;
+    return is_int($limit) && $limit > 0 ? $limit : DEFAULT_RATE_LIMIT_PER_MINUTE;
+}
+
 function enforce_rate_limit(string $salt): void
 {
     $client = hash('sha256', $salt . ($_SERVER['REMOTE_ADDR'] ?? ''));
@@ -83,8 +103,9 @@ function enforce_rate_limit(string $salt): void
     fwrite($handle, (string) $count);
     fclose($handle);
     if (mt_rand(1, 100) === 1) prune_cache();
-    if ($count > RATE_LIMIT_PER_MINUTE) {
-        header('Retry-After: 60');
+    if ($count > rate_limit_per_minute()) {
+        // Until the window ends, when the count starts again.
+        header('Retry-After: ' . max(1, 60 - time() % 60));
         fail(429, 'too many requests');
     }
 }

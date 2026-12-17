@@ -69,6 +69,8 @@ function curl_errno(object $curl): int
 }
 
 if ($request['rateLimited'] ?? false) {
+    // A configured limit, already reached in this window and the next.
+    file_put_contents(__DIR__ . '/trias-config.php', "<?php\nreturn ['rateLimitPerMinute' => 300];\n");
     mkdir(__DIR__ . '/cache', 0700, true);
     $client = hash('sha256', 'TESTREQUESTOR' . $_SERVER['REMOTE_ADDR']);
     $window = intdiv(time(), 60);
