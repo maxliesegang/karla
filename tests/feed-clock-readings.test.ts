@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import type { StopEvent, StopEventBoard } from "../src/data/transit-types.ts";
-import { getCountdownMinutes } from "../src/lib/feed-clock.ts";
+import { getCountdownMinutes, getSteadyFeedOffset } from "../src/lib/feed-clock.ts";
 import {
   getStopEventStatusLabel,
   getDepartureTimeReading,
@@ -151,4 +151,19 @@ test("a failed refresh is said at once, and the board's age once it is old", () 
     getStaleBoardLabel(retained, readAt + 150_000),
     "Stand 17:27 · seit 2 Min ohne Aktualisierung",
   );
+});
+
+test("a steady feed offset drifts to a board's and never runs the clock back", () => {
+  const start = getSteadyFeedOffset(undefined, 2_000, 0);
+  assert.deepEqual(start, { offsetMs: 2_000, deviceNow: 0 });
+
+  // A board a second behind: the offset gives way a tenth of the time passed.
+  const drifting = getSteadyFeedOffset(start, 1_000, 1_000);
+  assert.equal(drifting.offsetMs, 1_900);
+  assert.ok(drifting.deviceNow + drifting.offsetMs > start.deviceNow + start.offsetMs);
+  assert.equal(getSteadyFeedOffset(drifting, 1_000, 20_000).offsetMs, 1_000);
+
+  // The same instant read twice moves nothing; a far offset is taken at once.
+  assert.deepEqual(getSteadyFeedOffset(drifting, 1_000, 1_000), drifting);
+  assert.equal(getSteadyFeedOffset(drifting, 60_000, 2_000).offsetMs, 60_000);
 });

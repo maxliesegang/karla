@@ -18,6 +18,33 @@ export function getFeedNow(stopEventBoard: StopEventBoard | null, now: number): 
 export const getFeedOffsetMs = (stopEventBoard: StopEventBoard | null): number =>
   getFeedNow(stopEventBoard, 0);
 
+/** A feed offset as last drawn, and the device instant it was drawn at. */
+export type SteadyFeedOffset = { offsetMs: number; deviceNow: number };
+
+/** A drawn offset follows a board's at most this fast against device time, so it never runs back. */
+const FEED_OFFSET_SLEW_RATE = 0.1;
+/** Further than this, a board's offset is taken at once: the device slept or its clock moved. */
+const FEED_OFFSET_SNAP_MS = 10_000;
+
+/**
+ * The offset to draw with: the board's, approached slowly from the one drawn before, so the feed
+ * clock neither steps back nor jumps whenever a board re-fixes it.
+ */
+export function getSteadyFeedOffset(
+  previous: SteadyFeedOffset | undefined,
+  boardOffsetMs: number,
+  deviceNow: number,
+): SteadyFeedOffset {
+  if (!previous || Math.abs(boardOffsetMs - previous.offsetMs) > FEED_OFFSET_SNAP_MS)
+    return { offsetMs: boardOffsetMs, deviceNow };
+  const allowance = Math.max(0, deviceNow - previous.deviceNow) * FEED_OFFSET_SLEW_RATE;
+  const change = Math.min(allowance, Math.max(-allowance, boardOffsetMs - previous.offsetMs));
+  return {
+    offsetMs: previous.offsetMs + change,
+    deviceNow: Math.max(deviceNow, previous.deviceNow),
+  };
+}
+
 /** How long ago the board was read, on the feed's clock, so a wrong device clock cancels out. */
 export function getBoardAgeMs(stopEventBoard: StopEventBoard | null, feedNow: number): number {
   if (!stopEventBoard || stopEventBoard.dataStatus !== "live") return 0;

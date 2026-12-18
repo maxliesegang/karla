@@ -1,5 +1,10 @@
 import { useEffect, useState } from "react";
-import { getFeedNow } from "../lib/feed-clock";
+import {
+  getFeedNow,
+  getFeedOffsetMs,
+  getSteadyFeedOffset,
+  type SteadyFeedOffset,
+} from "../lib/feed-clock";
 import type { StopEventBoard } from "../data/transit-types";
 import { isVisibleResumeEvent, type ResumeEventType } from "./refresh-backoff";
 
@@ -85,15 +90,31 @@ export function useDeviceNow(): number {
   return useClockTick(FEED_CLOCK_TICK_MS);
 }
 
-/** A finer feed clock for vehicle positions, so marks move between refreshes. */
+/**
+ * One drawn feed offset for every view's vehicles, so a mark is timed alike wherever it is drawn.
+ * Advancing it twice for one device instant changes nothing, so a repeated render is harmless.
+ */
+const vehicleFeedOffset = (() => {
+  let drawn: SteadyFeedOffset | undefined;
+  return (boardOffsetMs: number | undefined, deviceNow: number): number => {
+    drawn = getSteadyFeedOffset(drawn, boardOffsetMs ?? drawn?.offsetMs ?? 0, deviceNow);
+    return drawn.offsetMs;
+  };
+})();
+
+/**
+ * A finer feed clock for vehicle positions, so marks move between refreshes. Shared and steady:
+ * a new board's offset is approached gradually (`getSteadyFeedOffset`).
+ */
 export function useVehicleFeedNow(
   enabled = true,
   stopEventBoard: StopEventBoard | null = null,
   { isAnimated = true }: { isAnimated?: boolean } = {},
 ): number {
+  const deviceNow = useClockTick(isAnimated ? VEHICLE_TICK_MS : FEED_CLOCK_TICK_MS, enabled);
   // Placements compare against the feed's call times, so this must be the feed's clock.
-  return getFeedNow(
-    stopEventBoard,
-    useClockTick(isAnimated ? VEHICLE_TICK_MS : FEED_CLOCK_TICK_MS, enabled),
-  );
+  // A view without a live board keeps the offset another view's board set.
+  const boardOffsetMs =
+    stopEventBoard?.dataStatus === "live" ? getFeedOffsetMs(stopEventBoard) : undefined;
+  return deviceNow + vehicleFeedOffset(boardOffsetMs, deviceNow);
 }
