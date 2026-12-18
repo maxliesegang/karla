@@ -7,6 +7,7 @@ import { transitSource } from "../src/data/transit-source.ts";
 import type { StopEventBoard, DatedJourneyDiscoveryReading } from "../src/data/transit-types.ts";
 import { buildObservedNetworkFromJourneys } from "../src/lib/observed-network.ts";
 import { createStopEvent } from "./support/fixtures.ts";
+import { zentrumPlanSnapshot } from "../src/lib/zentrum-plan-snapshot.ts";
 
 const { act, createElement } = await import("react");
 const { createRoot } = await import("react-dom/client");
@@ -23,6 +24,8 @@ function deferred<T>() {
 }
 
 function setup(t: TestContext, { measureOnRender = true } = {}) {
+  // A plan kept by an earlier test would stand in for the one assembling.
+  window.localStorage.clear();
   t.mock.timers.enable({ apis: ["setTimeout"] });
   t.mock.method(HTMLElement.prototype, "animate", () => new Animation());
   const now = Date.parse("2026-10-06T10:00:00Z");
@@ -161,6 +164,39 @@ test("lines appear first, then vehicles after discovery and the layout have sett
     assert.doesNotMatch(
       container.querySelector(".zentrum-schematic-caption")?.textContent ?? "",
       /werden/,
+    );
+    assert.deepEqual(
+      zentrumPlanSnapshot.read()?.map(({ lineId }) => lineId),
+      ["2", "S1"],
+    );
+  } finally {
+    await view.unmount();
+  }
+});
+
+test("the plan last settled on the device stands in until today's has settled", async (t) => {
+  const view = setup(t);
+  const { container } = view;
+  zentrumPlanSnapshot.write([view.first, view.second]);
+  try {
+    await view.render();
+    assert.ok(container.querySelector('[aria-label="Linie S1 verfolgen"]'));
+    assert.equal(container.querySelectorAll(".zentrum-schematic-vehicle").length, 0);
+    assert.equal(
+      container.querySelector(".zentrum-schematic-caption")?.textContent,
+      "Plan vom letzten Besuch · Fahrten werden ergänzt …",
+    );
+    // Today only line 2 runs: the kept plan gives way to it once it has settled.
+    await act(async () => view.discovery.resolve(view.reading([view.first])));
+    await view.advance(1_500);
+    await view.paint();
+    await view.paint();
+    assert.ok(!container.querySelector('[aria-label="Linie S1 verfolgen"]'));
+    assert.ok(container.querySelector('[aria-label="Linie 2 verfolgen"]'));
+    assert.equal(container.querySelectorAll(".zentrum-schematic-vehicle").length, 1);
+    assert.deepEqual(
+      zentrumPlanSnapshot.read()?.map(({ lineId }) => lineId),
+      ["2"],
     );
   } finally {
     await view.unmount();

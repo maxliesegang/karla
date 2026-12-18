@@ -83,6 +83,7 @@ export function ZentrumSchematic({
   stopBoard,
   feedNow,
   isLoading,
+  isShowingKeptPlan = false,
   isFullscreen,
   locationNote,
   onSelectLine,
@@ -107,6 +108,8 @@ export function ZentrumSchematic({
   stopBoard: StopEventBoard | null;
   feedNow: number;
   isLoading: boolean;
+  /** Whether the plan drawn is the one last settled on this device, while today's assembles. */
+  isShowingKeptPlan?: boolean;
   /** Whether the plan fills the screen. */
   isFullscreen: boolean;
   /** Whether an opened panel stands under the plan rather than beside it. */
@@ -399,7 +402,9 @@ export function ZentrumSchematic({
           (isPreparingVehicles
             ? schematic.lineIds.length === 0
               ? "Linien werden aufgebaut …"
-              : "Fahrten werden ergänzt …"
+              : isShowingKeptPlan
+                ? "Plan vom letzten Besuch · Fahrten werden ergänzt …"
+                : "Fahrten werden ergänzt …"
             : locationNote) ??
           getZentrumSchematicCaption(
             selectedLineId,

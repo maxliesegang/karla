@@ -1,5 +1,5 @@
 import { getZentrumSchematicLineIdsByStopId } from "../../lib/zentrum-schematic-plan";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { StopEventBoard, StopEventBoardCoverage } from "../../data/transit-types";
 import { useStopEventBoard } from "../../hooks/stop-event-board";
 import type { NearbyStopsController } from "../../hooks/nearby-stops";
@@ -8,6 +8,7 @@ import { useNearestZentrumStopOpening } from "../../hooks/zentrum-nearest-stop";
 import { type ZentrumDatedJourneyReading, useZentrumVehicles } from "../../hooks/zentrum-vehicles";
 import type { ObservedNetwork } from "../../lib/observed-network";
 import { createZentrumSchematicReader } from "../../lib/zentrum-schematic";
+import { zentrumPlanSnapshot } from "../../lib/zentrum-plan-snapshot";
 import { navigateTo, replaceCurrentRoute, routePaths } from "../../routing";
 import { ObservationEmptyState } from "../ObservationEmptyState";
 import { createZentrumLineSignReader } from "./line-sign";
@@ -102,6 +103,28 @@ function ZentrumPlan({
   });
   const isLoading = !hasLoaded && (isInitialLoading || layout.layoutKey !== readLayout.layoutKey);
   if (!hasLoaded && !isLoading) setHasLoaded(true);
+  // Until the first reading settles, the plan last settled on this device stands in for the one
+  // still assembling, so the plan keeps its shape; it gives way once, to the observed plan.
+  const [keptLayout] = useState(() => {
+    const kept = zentrumPlanSnapshot.read();
+    const keptReading = kept && createZentrumSchematicReader()(kept);
+    return keptReading && keptReading.lineIds.length > 0 ? keptReading : undefined;
+  });
+  const isShowingKeptPlan = isLoading && keptLayout !== undefined;
+  const shownLayout = isShowingKeptPlan ? keptLayout : layout;
+  // Each settled plan is kept for the next visit, once per shape.
+  const keptLayoutKey = useRef<string | undefined>(undefined);
+  useEffect(() => {
+    if (
+      !hasLoaded ||
+      layout.lineIds.length === 0 ||
+      layout.layoutKey !== readLayout.layoutKey ||
+      keptLayoutKey.current === layout.layoutKey
+    )
+      return;
+    keptLayoutKey.current = layout.layoutKey;
+    zentrumPlanSnapshot.write(datedJourneyStopEvents);
+  }, [hasLoaded, layout, readLayout, datedJourneyStopEvents]);
   // Mode-based signs for lines without a verified sign.
   const getSign = useMemo(() => createZentrumLineSignReader(network.lines), [network.lines]);
   // A followed line or opened stop leaves the address once nothing drawn names it, after the first
@@ -150,7 +173,8 @@ function ZentrumPlan({
     <>
       {zentrumPageHeading}
       <ZentrumSchematic
-        layout={layout}
+        layout={shownLayout}
+        isShowingKeptPlan={isShowingKeptPlan}
         getSign={getSign}
         selectedLineId={followedLineId}
         selectedStopId={openedStopId}
