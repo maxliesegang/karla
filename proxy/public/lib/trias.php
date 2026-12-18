@@ -82,17 +82,20 @@ function cache_dir(): string
     return $dir;
 }
 
-/** A fixed window per client; addresses are stored only as salted hashes. */
 function rate_limit_per_minute(): int
 {
     $limit = proxy_config()['rateLimitPerMinute'] ?? DEFAULT_RATE_LIMIT_PER_MINUTE;
-    return is_int($limit) && $limit > 0 ? $limit : DEFAULT_RATE_LIMIT_PER_MINUTE;
+    if (is_int($limit) && $limit > 0) return $limit;
+    error_log('trias proxy: rateLimitPerMinute is not a positive integer; using the default');
+    return DEFAULT_RATE_LIMIT_PER_MINUTE;
 }
 
+/** A fixed window per client; addresses are stored only as salted hashes. */
 function enforce_rate_limit(string $salt): void
 {
     $client = hash('sha256', $salt . ($_SERVER['REMOTE_ADDR'] ?? ''));
-    $window = intdiv(time(), 60);
+    $now = time();
+    $window = intdiv($now, 60);
     $path = cache_dir() . "/rate-$client-$window";
     $handle = fopen($path, 'c+');
     if ($handle === false) return;
@@ -105,7 +108,7 @@ function enforce_rate_limit(string $salt): void
     if (mt_rand(1, 100) === 1) prune_cache();
     if ($count > rate_limit_per_minute()) {
         // Until the window ends, when the count starts again.
-        header('Retry-After: ' . max(1, 60 - time() % 60));
+        header('Retry-After: ' . (60 - $now % 60));
         fail(429, 'too many requests');
     }
 }

@@ -117,7 +117,7 @@ Measured against KARLA's access with the same requests:
   period (`s26`, `j27`). After the change of 13 December 2026, boards name
   `kvv:21003:E:H:j27:1501` and a `TripInfoRequest` for it answers `kvv:21003:E:H:s26:1501` with
   the same calls (KARLA's access, 2026-12-17; a new line, `kvv:40970`, answers `j27`). KARLA
-  compares refs without that segment (`isSameJourneyRef`); `npm run probe:trias` reports the
+  compares refs without that segment (`getJourneyIdentity`); `npm run probe:trias` reports the
   answered ref.
 - **Boards and trip info read `OperatingDayRef` apart past midnight.** A board dates a journey
   that started before midnight by its call's day (`2026-12-18` for a 23:21 start calling at

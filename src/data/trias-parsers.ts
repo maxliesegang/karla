@@ -166,26 +166,16 @@ export function readLineRef(journeyRef: string): string | undefined {
   return journeyRef.slice(0, separator);
 }
 
-/** Pool, line, variant, direction, timetable period, journey code. */
-const JOURNEY_REF_SEGMENT_COUNT = 6;
-const TIMETABLE_PERIOD_SEGMENT = 4;
-
 /**
- * Whether two `JourneyRef`s name one journey. The timetable period (`s26` in
- * `kvv:22305:E:R:s26:1762`) is not compared: past a timetable change the trip info may answer the
- * period before the one the boards name (`docs/trias-api.md`).
+ * `kvv:22305:E:R:1762` from `kvv:22305:E:R:s26:1762`: a `JourneyRef` without its timetable period,
+ * which the trip info may state as the one before the boards' (`docs/trias-api.md`).
  */
-export function isSameJourneyRef(left: string, right: string): boolean {
-  if (left === right) return true;
-  const leftSegments = left.split(":");
-  const rightSegments = right.split(":");
-  return (
-    leftSegments.length === JOURNEY_REF_SEGMENT_COUNT &&
-    rightSegments.length === JOURNEY_REF_SEGMENT_COUNT &&
-    leftSegments.every(
-      (segment, index) => index === TIMETABLE_PERIOD_SEGMENT || segment === rightSegments[index],
-    )
-  );
+function getJourneyIdentity(journeyRef: string): string {
+  const segments = journeyRef.split(":");
+  // Pool, line, variant, direction, timetable period, journey code.
+  if (segments.length !== 6) return journeyRef;
+  segments.splice(4, 1);
+  return segments.join(":");
 }
 
 type Delivery = { serverTime: string; response: XmlElement };
@@ -473,7 +463,12 @@ export function parseTriasTripInfo(
   if (!result && readErrorCodes(response).includes(INVALID_JOURNEY_REF_ERROR)) {
     throw new RefusedJourneyRefError(`${description}: nicht gefunden`);
   }
-  if (!result || !isSameJourneyRef(textAt(service, "JourneyRef") ?? "", journey.journeyRef)) {
+  const answeredRef = textAt(service, "JourneyRef");
+  if (
+    !result ||
+    !answeredRef ||
+    getJourneyIdentity(answeredRef) !== getJourneyIdentity(journey.journeyRef)
+  ) {
     throw new TriasError(`${description}: nicht gefunden`);
   }
 
@@ -495,23 +490,19 @@ export function readTripInfoFromArrivals(
   journey: DatedJourneyRef,
   rowCall?: RowCallRef,
 ): FeedTripInfo {
+  const description = `Fahrt ${journey.journeyRef}`;
+  const identity = getJourneyIdentity(journey.journeyRef);
   const arrival = board.stopEvents.find(
     (stopEvent) =>
       stopEvent.journeyRef !== undefined &&
-      isSameJourneyRef(stopEvent.journeyRef, journey.journeyRef) &&
+      getJourneyIdentity(stopEvent.journeyRef) === identity &&
       stopEvent.operatingDayRef === journey.operatingDayRef,
   );
-  if (!arrival?.calls?.length) throw new TriasError(`Fahrt ${journey.journeyRef}: nicht gefunden`);
+  if (!arrival?.calls?.length) throw new TriasError(`${description}: nicht gefunden`);
   // The board marks its own stop, the last; the reading marks the asking row's. Copied, since the
   // board is shared by every journey of the line asked at once.
   const calls = arrival.calls.map((call) => ({ ...call, isThisCall: undefined }));
-  return toTripInfo(
-    `Fahrt ${journey.journeyRef}`,
-    board.serverTime,
-    calls,
-    arrival.status,
-    rowCall,
-  );
+  return toTripInfo(description, board.serverTime, calls, arrival.status, rowCall);
 }
 
 function toTripInfo(
