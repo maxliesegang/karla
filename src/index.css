@@ -1542,6 +1542,29 @@ button.brand:active .brand-mark,
   border-right: calc(var(--zentrum-vehicle-size) * 0.12) solid var(--zentrum-vehicle-ink);
   transform: rotate(calc(var(--zentrum-vehicle-angle) + 45deg));
 }
+/* Plan option "Bahnen", "Fein": a mark in its line's colour is lost on that colour in a bundle. A
+   wider white gap sets it off without an outline or a shadow, which made marks read as stickers;
+   the network gives up a little colour while nothing is opened, so the marks carry the most. */
+.zentrum-schematic[data-vehicle-marks="fine"] .zentrum-schematic-vehicle {
+  width: calc(var(--zentrum-vehicle-size) * 1.15);
+  height: calc(var(--zentrum-vehicle-size) * 1.15);
+}
+.zentrum-schematic[data-vehicle-marks="fine"]
+  .zentrum-schematic-vehicle:not([data-unmonitored="true"]) {
+  border: calc(var(--zentrum-vehicle-size) * 0.16) solid var(--surface);
+}
+.zentrum-schematic[data-vehicle-marks="fine"]
+  .zentrum-schematic-vehicle:not([data-selected="true"]) {
+  box-shadow: none;
+}
+.zentrum-schematic[data-vehicle-marks="fine"][data-following="false"][data-has-stop="false"]
+  .zentrum-schematic-network-track-color:not([data-trace]):not([data-unlit-style]) {
+  stroke: color-mix(in srgb, var(--zentrum-line-color) 70%, var(--surface));
+}
+.zentrum-schematic[data-vehicle-marks="fine"][data-following="false"][data-has-stop="false"]
+  .zentrum-schematic-network-track-outline {
+  stroke: color-mix(in srgb, var(--ink-soft) 70%, var(--surface));
+}
 /* The sign the line diagram hangs on a vehicle, carrying the wait at the opened stop: the line's own
    colour and ink, so it reads as that tram's, and set above the mark wherever the mark turns. */
 .zentrum-schematic-vehicle-tag {

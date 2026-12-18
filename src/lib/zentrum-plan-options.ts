@@ -20,6 +20,18 @@ export const ZENTRUM_PLAN_OPTION_DEFINITIONS = {
     ],
     defaultValue: "off",
   },
+  /** How vehicle marks stand off the lines; the network softens only with nothing opened. */
+  vehicleMarks: {
+    group: "overview",
+    label: "Bahnen",
+    description:
+      "„Fein“ setzt die Bahnen mit einem weißen Rand ab und nimmt das Liniennetz etwas zurück, solange keine Linie und keine Haltestelle gewählt ist.",
+    choices: [
+      { value: "plain", label: "Wie bisher" },
+      { value: "fine", label: "Fein" },
+    ],
+    defaultValue: "fine",
+  },
   /** The initial view applies only when the address names no line or stop. */
   initialView: {
     group: "overview",
@@ -85,6 +97,7 @@ export function getZentrumPlanOptionsFromStored(stored: unknown): ZentrumPlanOpt
     travelMeasure: candidate.travelMeasure ?? candidate.destinationTime,
     initialView: candidate.initialView ?? candidate.openAt,
     paleLineStyle: candidate.paleLineStyle === "outline" ? "edge" : candidate.paleLineStyle,
+    vehicleMarks: candidate.vehicleMarks,
   };
   return Object.fromEntries(
     Object.entries(ZENTRUM_PLAN_OPTION_DEFINITIONS).map(([key, { choices, defaultValue }]) => {

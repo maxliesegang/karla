@@ -352,6 +352,9 @@ export function ZentrumSchematic({
       data-fullscreen={isFullscreen}
       data-has-panel={panel !== undefined}
       data-pale-lines={options.paleLineStyle}
+      data-has-stop={selectedStop !== undefined}
+      // Lines recede for marks only once marks are there to read.
+      data-vehicle-marks={isPreparingVehicles ? undefined : options.vehicleMarks}
       aria-label="Schematischer Linienplan des Zentrums"
       aria-busy={isPreparingVehicles}
     >

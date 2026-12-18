@@ -10,6 +10,7 @@ test("saved plan options use the current names", () => {
       unlitLineStyle: "trace",
       travelMeasure: "ride",
       initialView: "nearest",
+      vehicleMarks: "fine",
     }),
     {
       paleLineStyle: "original",
@@ -17,6 +18,7 @@ test("saved plan options use the current names", () => {
       unlitLineStyle: "trace",
       travelMeasure: "ride",
       initialView: "nearest",
+      vehicleMarks: "fine",
     },
   );
 });
@@ -30,6 +32,7 @@ test("plan options saved under earlier names are preserved", () => {
       unlitLineStyle: "trace",
       travelMeasure: "arrival",
       initialView: "plan",
+      vehicleMarks: "fine",
     },
   );
   assert.deepEqual(
@@ -45,6 +48,7 @@ test("plan options saved under earlier names are preserved", () => {
       unlitLineStyle: "trace",
       travelMeasure: "arrival",
       initialView: "plan",
+      vehicleMarks: "fine",
     },
   );
 });
@@ -62,6 +66,7 @@ test("the previous plan option fields migrate to the current names", () => {
       vehiclePathMode: "ahead",
       travelMeasure: "ride",
       initialView: "nearest",
+      vehicleMarks: "fine",
       unlitLineStyle: "trace",
     },
   );
@@ -75,6 +80,7 @@ test("current option fields take precedence over legacy fields", () => {
       travelMeasure: "arrival",
       destinationTime: "ride",
       initialView: "plan",
+      vehicleMarks: "fine",
       openAt: "nearest",
     }),
     {
@@ -82,6 +88,7 @@ test("current option fields take precedence over legacy fields", () => {
       vehiclePathMode: "off",
       travelMeasure: "arrival",
       initialView: "plan",
+      vehicleMarks: "fine",
       unlitLineStyle: "dots-muted",
     },
   );
@@ -103,6 +110,7 @@ test("missing, invalid and retired plan options take their defaults", () => {
       unlitLineStyle: "dots-muted",
       travelMeasure: "arrival",
       initialView: "plan",
+      vehicleMarks: "fine",
     });
   }
 });
@@ -115,4 +123,9 @@ test("retired stop selection choices are ignored without losing other options", 
       { ...defaults, travelMeasure: "ride" },
     );
   }
+});
+
+test("a saved vehicle mark style is kept, an unknown one takes the default", () => {
+  assert.equal(getZentrumPlanOptionsFromStored({ vehicleMarks: "plain" }).vehicleMarks, "plain");
+  assert.equal(getZentrumPlanOptionsFromStored({ vehicleMarks: "ringed" }).vehicleMarks, "fine");
 });
