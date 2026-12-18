@@ -3,12 +3,7 @@ import test from "node:test";
 import type { StopEvent, Call } from "../src/data/transit-types.ts";
 import { getDatedJourneyPlacement as getSmoothJourneyPlacement } from "../src/lib/vehicle-positioning.ts";
 import { createCall, datedJourney } from "./support/calls.ts";
-import {
-  createDatedJourneyMotions,
-  type DelayChange,
-  getSteadyDelayMinutes,
-  NEAR_STOP_RETURN_PROGRESS,
-} from "../src/lib/vehicle-positioning.ts";
+import { createDatedJourneyMotions } from "../src/lib/vehicle-positioning.ts";
 import { createStopEvent } from "./support/fixtures.ts";
 
 /** One drawing's motion record, shared across this file. */
@@ -42,20 +37,19 @@ const placementOnly = (placement: ReturnType<typeof getSmoothJourneyPlacement>) 
   const position = { ...placement };
   // These assertions are about position, not animation.
   delete position.trajectory;
-  delete position.placedAfterLinks;
   return position;
 };
 
 test("leaves just after the published departure and reaches the next published arrival", () => {
   const journey = stopEvent("position-dwell", [call("a", 0), call("b", 2), call("c", 4)]);
 
-  // Away ten seconds after the minute, then evenly to B.
-  const standing = getSmoothJourneyPlacement(motions, journey, start + 5_000);
+  // Away twenty seconds after the minute, then evenly to B.
+  const standing = getSmoothJourneyPlacement(motions, journey, start + 15_000);
   assert.equal(standing?.progress, 0);
-  const departing = getSmoothJourneyPlacement(motions, journey, start + 21_000);
+  const departing = getSmoothJourneyPlacement(motions, journey, start + 30_000);
   assert.ok(departing && departing.progress > 0.09 && departing.progress < 0.11);
 
-  const running = getSmoothJourneyPlacement(motions, journey, start + 98_000);
+  const running = getSmoothJourneyPlacement(motions, journey, start + 100_000);
   assert.ok(running && running.progress > 0.79 && running.progress < 0.81);
   assert.equal(running?.trajectory?.arrivesAt, start + 2 * 60_000);
 });
@@ -75,32 +69,6 @@ test("a revised arrival bends the pace without moving the mark", () => {
   assert.equal(later.trajectory?.arrivesAt, revised.trajectory?.arrivesAt);
 });
 
-test("does not traverse a duplicated first stop before leaving it", () => {
-  // The sequence's first call and the board row at the same stop are one stop, not a dwell link.
-  const journey = stopEvent("position-duplicate-first-stop", [
-    {
-      ...call("a", 0),
-      timetabledDepartureTime: new Date(start + 36_000).toISOString(),
-    },
-    { ...call("a", 0), timetabledArrivalTime: undefined, isThisCall: true },
-    call("b", 1.2),
-    call("c", 2.4),
-  ]);
-
-  assert.deepEqual(placementOnly(getSmoothJourneyPlacement(motions, journey, start + 15_000)), {
-    fromStopId: "a",
-    toStopId: "b",
-    progress: 0,
-    phase: "running",
-    motion: "placed",
-  });
-
-  const running = getSmoothJourneyPlacement(motions, journey, start + 55_000);
-  assert.equal(running?.fromStopId, "a");
-  assert.equal(running?.toStopId, "b");
-  assert.ok(running && running.progress > 0);
-});
-
 test("traverses two genuinely timed calls at the same stop as separate platforms", () => {
   const journey = stopEvent("position-same-stop-platforms", [
     call("a", 0),
@@ -108,7 +76,7 @@ test("traverses two genuinely timed calls at the same stop as separate platforms
     call("b", 4),
   ]);
 
-  const crossing = getSmoothJourneyPlacement(motions, journey, start + 65_000);
+  const crossing = getSmoothJourneyPlacement(motions, journey, start + 70_000);
   assert.equal(crossing?.fromStopId, "a");
   assert.equal(crossing?.toStopId, "a");
   assert.ok(crossing && crossing.progress > 0.49 && crossing.progress < 0.51);
@@ -137,8 +105,6 @@ test("places a large forward correction instead of animating an unobserved journ
   assert.equal(after?.fromStopId, "d");
   assert.equal(after?.motion, "placed");
   assert.ok(before && after && getCallDistance(after) > getCallDistance(before));
-  // Well past a link, so the drawing snaps it.
-  assert.ok(after && (after.placedAfterLinks ?? 0) > 2);
 });
 
 test("a reading a link ahead is caught up by travelling, not placed", () => {
@@ -178,11 +144,9 @@ test("a mark that has left slows to reach the next stop when a later departure s
   const drawn = getSmoothJourneyPlacement(
     motions,
     stopEvent("position-travel-small", calls),
-    start + 30_000,
+    start + 35_000,
   );
   assert.ok(drawn && drawn.fromStopId === "a" && drawn.progress > 0.1);
-  // A first paint has no drawn mark to measure against.
-  assert.equal(drawn?.placedAfterLinks, undefined);
 
   // Pulled in on time, and now due away two minutes late.
   const held = stopEvent("position-travel-small", [
@@ -190,54 +154,21 @@ test("a mark that has left slows to reach the next stop when a later departure s
     call("b", 2, 2),
     call("c", 4, 2),
   ]);
-  const slowed = getSmoothJourneyPlacement(motions, held, start + 31_000);
+  const slowed = getSmoothJourneyPlacement(motions, held, start + 36_000);
   assert.ok(slowed && slowed.progress >= drawn.progress);
   // Evenly: the remaining link spread over the time until B's revised arrival.
-  const pace = (1 - slowed.progress) / (240_000 - 31_000);
+  const pace = (1 - slowed.progress) / (240_000 - 36_000);
   for (const second of [60, 120, 200]) {
     const creeping = getSmoothJourneyPlacement(motions, held, start + second * 1_000);
     assert.ok(creeping);
     assert.equal(creeping.motion, "travelled");
     assert.equal(creeping?.fromStopId, "a");
-    const onPace: number = slowed.progress + pace * (second * 1_000 - 31_000);
+    const onPace: number = slowed.progress + pace * (second * 1_000 - 36_000);
     assert.ok(Math.abs(creeping.progress - onPace) < 0.01, `off pace at ${second}s`);
   }
   // At B as the reading arrives, and standing there until it leaves.
   const atB = getSmoothJourneyPlacement(motions, held, start + 245_000);
   assert.deepEqual([atB?.fromStopId, atB?.progress], ["b", 0]);
-});
-
-test("a mark only edged out of a stop goes back to it when the departure is re-stated later", () => {
-  // Drawn just past A; the re-read journey says it has not left. Waiting there would read as a tram
-  // stuck outside the stop, so the mark is put back, within a correctable distance.
-  const calls = [call("a", 0), call("b", 2), call("c", 4)];
-  const drawn = getSmoothJourneyPlacement(
-    motions,
-    stopEvent("position-edged-out", calls),
-    start + 15_000,
-  );
-  assert.ok(drawn && drawn.fromStopId === "a" && drawn.progress > 0);
-  assert.ok(drawn.progress <= NEAR_STOP_RETURN_PROGRESS);
-
-  const held = stopEvent("position-edged-out", [
-    { ...call("a", 0, 2), arrivalDelayMinutes: 0 },
-    call("b", 2, 2),
-    call("c", 4, 2),
-  ]);
-  const returned = getSmoothJourneyPlacement(motions, held, start + 16_000);
-  assert.equal(returned?.fromStopId, "a");
-  assert.equal(returned?.progress, 0);
-  assert.equal(returned?.motion, "placed");
-  assert.ok(
-    returned.placedAfterLinks !== undefined &&
-      returned.placedAfterLinks <= NEAR_STOP_RETURN_PROGRESS,
-  );
-
-  const standing = getSmoothJourneyPlacement(motions, held, start + 60_000);
-  assert.equal(standing?.progress, 0);
-  assert.equal(standing?.motion, "travelled");
-  const onward = getSmoothJourneyPlacement(motions, held, start + 170_000);
-  assert.ok(onward && onward.fromStopId === "a" && onward.progress > 0.05);
 });
 
 test("a backward revision re-times the link instead of moving the mark back", () => {
@@ -388,39 +319,6 @@ function dwellCall(
   };
 }
 
-test("a delay switching between two minutes is drawn halfway, until it holds or moves on", () => {
-  const changes: DelayChange[] = [];
-  const steady = (minutes: number, seconds: number) =>
-    getSteadyDelayMinutes(changes, minutes, start + seconds * 1_000);
-
-  assert.equal(steady(1, 0), 1);
-  // A first change is taken at once.
-  assert.equal(steady(2, 30), 2);
-  // Back again: the delay sits between the two minutes.
-  assert.equal(steady(1, 60), 1.5);
-  assert.equal(steady(2, 90), 1.5);
-  assert.equal(steady(2, 200), 1.5);
-  // Held for the whole window, the stated minute counts again.
-  assert.equal(steady(2, 271), 2);
-  assert.equal(steady(1, 300), 1);
-  assert.equal(steady(2, 310), 1.5);
-  // A third minute ends the midpoint at once.
-  assert.equal(steady(3, 320), 3);
-});
-
-test("a journey whose delay switches back is placed to arrive halfway between the two minutes", () => {
-  const delayed = (minutes: number) =>
-    stopEvent("position-flapping", [call("a", 0), call("b", 1, minutes), call("c", 3, minutes)]);
-  const arrivalAt = (minutes: number, seconds: number) =>
-    getSmoothJourneyPlacement(motions, delayed(minutes), start + seconds * 1_000)?.trajectory
-      ?.arrivesAt;
-
-  assert.equal(arrivalAt(0, 20), start + 60_000);
-  assert.equal(arrivalAt(1, 25), start + 120_000);
-  assert.equal(arrivalAt(0, 30), start + 90_000);
-  assert.equal(arrivalAt(1, 35), start + 90_000);
-});
-
 test("a minute timetable's one-minute stand is a short dwell, so the next link is travelled", () => {
   // As AVG states the Kaiserstraße: at Marktplatz 20:23–20:24, at Ettlinger Tor from 20:24.
   const journey = stopEvent("position-minute-grain", [
@@ -474,8 +372,8 @@ test("carries the last stated deviation across the calls the feed does not monit
 
   assert.equal(placement?.fromStopId, "b");
   assert.equal(placement?.toStopId, "c");
-  // Twenty seconds into a link left ten seconds late.
-  assert.ok(placement && placement.progress > 0.17 && placement.progress < 0.19);
+  // Ten seconds into a link left twenty seconds late.
+  assert.ok(placement && placement.progress > 0.09 && placement.progress < 0.11);
 });
 
 test("keeps the two ends of a call apart: a late arrival is not a late departure", () => {
@@ -489,7 +387,7 @@ test("keeps the two ends of a call apart: a late arrival is not a late departure
   const running = getSmoothJourneyPlacement(motions, journey, start + 6 * 60_000);
   assert.equal(running?.fromStopId, "a");
   assert.equal(running?.toStopId, "b");
-  assert.ok(running && running.progress > 0.36 && running.progress < 0.4);
+  assert.ok(running && running.progress > 0.34 && running.progress < 0.37);
 
   // Standing at B, then away on the published minute.
   const standing = getSmoothJourneyPlacement(motions, journey, start + 9.5 * 60_000);
@@ -566,7 +464,7 @@ test("a waiting mark stays at its terminus while the sequence around it is re-ti
   // It leaves on its own departure.
   const leaving = getSmoothJourneyPlacement(motions, reading(0), start + 60_000);
   assert.equal(leaving?.phase, "running");
-  assert.ok(leaving && leaving.progress > 0.16 && leaving.progress < 0.18);
+  assert.ok(leaving && leaving.progress > 0.13 && leaving.progress < 0.15);
 });
 
 test("draws no waiting mark for a journey the feed is not watching", () => {
@@ -781,7 +679,7 @@ test("a much later origin departure slows a departed marker without reversing", 
   assert.ok(running && standing && standing.progress >= running.progress);
 });
 
-test("a stand whose revised arrival has passed is reached immediately", () => {
+test("a stand whose revised arrival has passed is caught up within seconds", () => {
   // Drawn standing at B; the next reading has it standing at C. The mark makes up the link.
   const journeyRef = "position-stand-link-ahead";
   const held = stopEvent(
@@ -809,9 +707,9 @@ test("a stand whose revised arrival has passed is reached immediately", () => {
     ]),
   );
   const leaving = getSmoothJourneyPlacement(motions, moved, start + 3.17 * 60_000);
-  assert.equal(leaving?.fromStopId, "c");
-  assert.equal(leaving?.progress, 0);
-  assert.equal(leaving?.motion, "placed");
+  assert.equal(leaving?.fromStopId, "b");
+  assert.equal(leaving?.motion, "travelled");
+  assert.ok(leaving?.trajectory && leaving.trajectory.arrivesAt <= start + 3.17 * 60_000 + 8_000);
 
   const arrived = getSmoothJourneyPlacement(motions, moved, start + 3.17 * 60_000 + 45_000);
   assert.equal(arrived?.fromStopId, "c");
@@ -826,7 +724,7 @@ test("a stand read behind the mark is a re-timing, not a vehicle reversing", () 
   const running = getSmoothJourneyPlacement(
     motions,
     stopEvent(journeyRef, [call("a", 0), call("b", 2), call("c", 4), call("d", 6)]),
-    start + 5 * 60_000,
+    start + 5 * 60_000 + 10_000,
   );
   assert.equal(running?.fromStopId, "c");
   assert.ok(running && running.progress > 0.4);
@@ -840,7 +738,7 @@ test("a stand read behind the mark is a re-timing, not a vehicle reversing", () 
       call("c", 4),
       call("d", 6),
     ]),
-    start + 5 * 60_000 + 1_000,
+    start + 5 * 60_000 + 11_000,
   );
   assert.equal(held?.motion, "travelled");
   assert.equal(held?.fromStopId, "c");
@@ -955,4 +853,25 @@ test("a board row never re-times its journey: every view places one journey in o
       );
     }
   }
+});
+
+test("a clock set back while a revised reading lands never moves the mark backwards", () => {
+  const journeyRef = "position-clock-back";
+  const onTime = stopEvent(journeyRef, [call("a", 0), call("b", 2), call("c", 4)]);
+  const late = stopEvent(journeyRef, [call("a", 0), call("b", 2, 1), call("c", 4, 1)]);
+  getSmoothJourneyPlacement(motions, onTime, start + 79_000);
+  const shown = getSmoothJourneyPlacement(motions, onTime, start + 80_000);
+  assert.ok(shown);
+
+  // A clock a few seconds behind, on the same reading: the mark keeps its ground.
+  const sameReading = getSmoothJourneyPlacement(motions, onTime, start + 78_000);
+  assert.ok(sameReading && sameReading.progress >= shown.progress);
+
+  // A board a few seconds behind brings the later reading; the mark waits for its own time.
+  const behind = getSmoothJourneyPlacement(motions, late, start + 77_000);
+  const after = getSmoothJourneyPlacement(motions, late, start + 81_000);
+  assert.ok(behind && after);
+  assert.ok(behind.progress >= shown.progress);
+  assert.equal(after.motion, "travelled");
+  assert.ok(after.progress >= shown.progress);
 });

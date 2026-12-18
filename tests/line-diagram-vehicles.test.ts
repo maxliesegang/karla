@@ -54,7 +54,7 @@ test("moves continuously across every visible row when an observed journey skips
     [stopEvent],
     [],
     stopEvent,
-    start + 70_000,
+    start + 80_000,
     { motions },
   );
 

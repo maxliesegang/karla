@@ -30,11 +30,6 @@ export type DatedJourneyPlacement = {
    * elsewhere). Only travel is animated.
    */
   motion: DatedJourneyPlacementMotion;
-  /**
-   * How far a placement moved the drawn mark, in links. Stated only where the drawn segment still
-   * exists, so a drawing can correct a small placement instead of snapping it.
-   */
-  placedAfterLinks?: number;
   /** The mark's way along the current link, replaced only by a new reading or the next link. */
   trajectory?: DatedJourneySegmentTrajectory;
 };
@@ -44,9 +39,8 @@ export type DatedJourneyPlacementMotion = "travelled" | "placed";
 
 export type DatedJourneySegmentTrajectory = {
   startsAt: number;
-  /** Monotonic samples every `FOLLOW_STEP_MS`, with the final sample at `arrivesAt`. */
+  /** Monotonic samples every `PLAN_STEP_MS` from `startsAt`, the last at `arrivesAt`. */
   progresses: readonly number[];
-  startProgress: number;
   /** When the last sample is reached: the next stop, or the end of the plan's horizon. */
   arrivesAt: number;
   /** Feed-clock instant at which the accompanying placement was evaluated. */
@@ -62,37 +56,23 @@ const DATED_JOURNEY_MOTION_CAPACITY = 256;
 /** Progress within this of a target or a call counts as reaching it. */
 const SETTLED_TOLERANCE = 0.005;
 /** Resolution of a mark's plan. */
-export const FOLLOW_STEP_MS = 1_000;
+export const PLAN_STEP_MS = 1_000;
 /** How long a mark plans ahead without a new reading. */
-const FOLLOW_HORIZON_MS = 120_000;
-/**
- * About how long a mark takes to close the gap to its reading. Tuned on recorded dated journeys.
- */
-const FOLLOW_TIME_CONSTANT_MS = 10_000;
-/** A catching-up mark runs at most this many times the reading's own speed… */
-const FOLLOW_MAX_SPEEDUP = 2.5;
-/** …or at least one link in this many milliseconds, where the reading stands. */
-const FOLLOW_MIN_CATCH_UP_VELOCITY = 1 / 40_000;
-/** A forward reading this many links away is placed rather than followed. */
+const PLAN_HORIZON_MS = 120_000;
+/** A mark whose arrival has already passed catches up at one link in this long. */
+const CATCH_UP_LINK_MS = 8_000;
+/** A forward reading this many links away is placed rather than travelled to. */
 const PLACEMENT_DISTANCE_LINKS = 2;
 /**
- * A mark at most this far along its link goes back to the stop behind when the reading has the
- * vehicle still standing there: a mark that had only edged out reads better back at the stop than
- * crawling away from it until the delayed departure.
+ * A mark leaves this long after the stated departure, at most half the link: the feed confirms a
+ * departure about 20 s after it (`docs/networks/kvv.md`).
  */
-export const NEAR_STOP_RETURN_PROGRESS = 0.1;
-/**
- * A departure stated to the minute is drawn this much later, at most half the link: a dwell that
- * runs over is the commonest revision, and a mark already away would have to crawl the link.
- */
-const DEPARTURE_GRACE_MS = 10_000;
+const DEPARTURE_HOLD_MS = 20_000;
 /**
  * Where a call is stated only to the minute, a stand of at most a minute is drawn from the middle
  * of the arrival minute: within half a minute of the truth whether the feed rounds or truncates.
  */
 const MINUTE_GRAIN_STAND_MS = 30_000;
-/** A stated delay that switched back within this long is drawn midway between its two minutes. */
-const DELAY_FLAP_WINDOW_MS = 180_000;
 /**
  * How long before a monitored dated journey is due out of its first stop it is drawn standing there
  * without a known arrival. Measured against the delayed departure, and long enough for line 3's
@@ -107,105 +87,25 @@ const TERMINUS_STAND_MS = 90_000;
 
 const clampUnit = (value: number) => Math.min(1, Math.max(0, value));
 
-type TimedCall = {
-  stopId: string;
-  arrival: number;
-  departure: number;
-  /** Repeated beside the sequence's own copy of the boarding call. */
-  isPublishedCurrentCall: boolean;
-};
-
-/** A stated delay, from when it was first read. */
-export type DelayChange = { at: number; minutes: number };
-/** Each call end's recent delay changes, so a switching delay can be drawn steady. */
-type DelayHistory = Map<string, DelayChange[]>;
-
-/**
- * The delay to draw: the midpoint while the feed switches between two neighbouring minutes and has
- * switched back within the window, else the stated minute. Records `minutes` in `changes`.
- */
-export function getSteadyDelayMinutes(
-  changes: DelayChange[],
-  minutes: number,
-  feedNow: number,
-): number {
-  if (changes.at(-1)?.minutes !== minutes) changes.push({ at: feedNow, minutes });
-  const windowStart = feedNow - DELAY_FLAP_WINDOW_MS;
-  const firstInWindow = changes.findIndex((change) => change.at > windowStart);
-  // Keep the change still in force when the window opens.
-  changes.splice(0, (firstInWindow < 0 ? changes.length : firstInWindow) - 1);
-  const values = changes.map((change) => change.minutes);
-  const low = Math.min(...values);
-  const high = Math.max(...values);
-  return changes.length >= 3 && high - low === 1 ? (low + high) / 2 : minutes;
-}
-
-function steadyDelays(calls: readonly Call[], delays: DelayHistory, feedNow: number): Call[] {
-  const seen = new Set<string>();
-  const steady = (key: string, minutes: number | undefined) => {
-    if (minutes === undefined) return undefined;
-    seen.add(key);
-    const changes = delays.get(key) ?? [];
-    delays.set(key, changes);
-    return getSteadyDelayMinutes(changes, minutes, feedNow);
-  };
-  const steadied = calls.map((call) => {
-    const key = `${call.stopPlaceId}|${call.timetabledArrivalTime ?? call.timetabledDepartureTime}`;
-    // A prediction to the second does not flap between minutes; the timeline reads it instead.
-    return {
-      ...call,
-      delayMinutes: call.estimatedDepartureTime
-        ? call.delayMinutes
-        : steady(`${key}|departure`, call.delayMinutes),
-      arrivalDelayMinutes: call.estimatedArrivalTime
-        ? call.arrivalDelayMinutes
-        : steady(`${key}|arrival`, call.arrivalDelayMinutes),
-    };
-  });
-  for (const key of delays.keys()) if (!seen.has(key)) delays.delete(key);
-  return steadied;
-}
+type TimedCall = { stopId: string; arrival: number; departure: number };
 
 /** Placement adds a bounded dwell grace to the shared expected timeline. */
-function getTimedCalls(
-  stopEvent: StopEvent,
-  delays: DelayHistory,
-  feedNow: number,
-): {
+function getTimedCalls(stopEvent: StopEvent): {
   calls: TimedCall[];
   originStatedShift: number | undefined;
 } {
-  const localCalls = steadyDelays(
-    collapseTurnaroundCalls(stopEvent.calls ?? []).filter((call) => call.stopPlaceId),
-    delays,
-    feedNow,
+  const localCalls = collapseTurnaroundCalls(stopEvent.calls ?? []).filter(
+    (call) => call.stopPlaceId,
   );
   const timeline = getDatedJourneyTimeline(localCalls);
   const first = timeline[0]?.call;
   const originShift = first && getCallShiftMs(first, "departure");
   const originStatedShift = originShift !== undefined && originShift > 0 ? originShift : undefined;
-  const timed: TimedCall[] = [];
-  for (const { call, arrival, departure: callDeparture } of timeline) {
-    if (!call.stopPlaceId) continue;
-    const previous = timed.at(-1);
-    const isPublishedCurrentCall = call.isThisCall === true;
-    if (
-      previous &&
-      previous.stopId === call.stopPlaceId &&
-      (previous.isPublishedCurrentCall || isPublishedCurrentCall)
-    ) {
-      previous.arrival = Math.min(previous.arrival, arrival);
-      previous.departure = Math.max(previous.departure, callDeparture);
-      previous.isPublishedCurrentCall ||= isPublishedCurrentCall;
-    } else {
-      timed.push({
-        stopId: call.stopPlaceId,
-        arrival,
-        departure: callDeparture,
-        isPublishedCurrentCall,
-      });
-    }
-  }
+  const timed: TimedCall[] = timeline.map(({ call, arrival, departure }) => ({
+    stopId: call.stopPlaceId ?? "",
+    arrival,
+    departure,
+  }));
   if (isMinuteGrain(localCalls)) {
     for (const here of timed.slice(1, -1)) {
       if (here.departure - here.arrival <= 60_000) {
@@ -216,7 +116,7 @@ function getTimedCalls(
   for (const [index, here] of timed.entries()) {
     const next = timed[index + 1];
     if (!next) break;
-    here.departure += Math.min(DEPARTURE_GRACE_MS, Math.max(0, next.arrival - here.departure) / 2);
+    here.departure += Math.min(DEPARTURE_HOLD_MS, Math.max(0, next.arrival - here.departure) / 2);
   }
   return { calls: timed, originStatedShift };
 }
@@ -339,107 +239,54 @@ function findCallPosition(
   return "unplaceable";
 }
 
-/** Where the reading says the vehicle is at an instant, and how fast it is moving there. */
-type ReadTarget = { position: number; velocity: number };
-
-function findReadTarget(
-  calls: readonly TimedCall[],
-  feedNow: number,
-  context: CallPositionContext,
-): ReadTarget | undefined {
-  const reading = findCallPosition(calls, feedNow, context);
-  if (typeof reading === "string") return undefined;
-  const index = Math.floor(reading.position);
-  if (reading.phase !== "running" || index === reading.position || index >= calls.length - 1) {
-    return { position: reading.position, velocity: 0 };
-  }
-  const run = calls[index + 1].arrival - getStandingEnd(calls[index]);
-  return { position: reading.position, velocity: run > 0 ? 1 / run : 0 };
-}
-
 /**
- * The mark's way along one link: progress sampled every `FOLLOW_STEP_MS` from `startsAt`, ending at
- * the next stop or after `FOLLOW_HORIZON_MS`.
+ * The mark's way along one link: progress sampled every `PLAN_STEP_MS` from `startsAt`, ending at
+ * the next stop or after `PLAN_HORIZON_MS`.
  */
 type LinkPlan = { startsAt: number; arrivesAt: number; progresses: readonly number[] };
 
-const getPlanEnd = (plan: LinkPlan) => plan.arrivesAt;
-
 const getPlanProgress = (plan: LinkPlan, feedNow: number): number => {
   const { progresses } = plan;
-  const offset = (feedNow - plan.startsAt) / FOLLOW_STEP_MS;
+  const offset = (feedNow - plan.startsAt) / PLAN_STEP_MS;
   if (offset <= 0) return progresses[0];
   if (feedNow >= plan.arrivesAt) return progresses[progresses.length - 1];
   const index = Math.floor(offset);
-  const sampleAt = plan.startsAt + index * FOLLOW_STEP_MS;
-  const nextAt = Math.min(plan.arrivesAt, sampleAt + FOLLOW_STEP_MS);
+  const sampleAt = plan.startsAt + index * PLAN_STEP_MS;
+  const nextAt = Math.min(plan.arrivesAt, sampleAt + PLAN_STEP_MS);
   return (
     progresses[index] +
     (progresses[index + 1] - progresses[index]) * ((feedNow - sampleAt) / (nextAt - sampleAt))
   );
 };
 
-/** Follows revised arrivals without reversing; standing marks wait for departure. */
+/**
+ * Arrive on time: a mark at a stop waits for its departure, then runs evenly to reach the next stop
+ * at the stated arrival. It never runs backwards.
+ */
 function planLink(
   calls: readonly TimedCall[],
-  context: CallPositionContext,
   index: number,
   startProgress: number,
   startsAt: number,
 ): LinkPlan {
-  const progresses = [startProgress];
-  let position = index + startProgress;
-  let from = findReadTarget(calls, startsAt, context);
+  const leavesAt = startProgress <= 0 ? Math.max(startsAt, getStandingEnd(calls[index])) : startsAt;
   const arrival = calls[index + 1].arrival;
-  const arrivesAt = Math.max(startsAt, Math.min(startsAt + FOLLOW_HORIZON_MS, arrival));
-  let previousAt = startsAt;
-  for (let sample = 1; previousAt < arrivesAt; sample += 1) {
-    const at = Math.min(startsAt + sample * FOLLOW_STEP_MS, arrivesAt);
-    const step = at - previousAt;
-    const to = findReadTarget(calls, at, context);
-    if (at === arrival && startProgress < 1) {
-      progresses.push(1);
-      break;
-    }
-    if (from && to && position > from.position + SETTLED_TOLERANCE / 10) {
-      // Ahead of the reading: a mark at its stop stays there; one under way slows so it reaches
-      // the next stop when the reading does, rather than stopping between stops.
-      if (position === index) {
-        from = to;
-        progresses.push(0);
-        previousAt = at;
-        continue;
-      }
-      const timeLeft = Math.max(step, arrival - previousAt);
-      position = Math.min(index + 1, position + ((index + 1 - position) / timeLeft) * step);
-    } else if (from && to) {
-      let velocity = from.velocity + (from.position - position) / FOLLOW_TIME_CONSTANT_MS;
-      // A small gap closes in one step rather than ever more slowly.
-      if (to.position > position) {
-        velocity = Math.max(
-          velocity,
-          Math.min(FOLLOW_MIN_CATCH_UP_VELOCITY, (to.position - position) / step),
+  const reachesAt =
+    arrival > leavesAt ? arrival : leavesAt + (1 - startProgress) * CATCH_UP_LINK_MS;
+  const arrivesAt = Math.min(reachesAt, startsAt + PLAN_HORIZON_MS);
+  const progressAt = (at: number) =>
+    at <= leavesAt || startProgress >= 1
+      ? startProgress
+      : Math.min(
+          1,
+          startProgress + ((1 - startProgress) * (at - leavesAt)) / (reachesAt - leavesAt),
         );
-      }
-      const maxVelocity = Math.max(
-        from.velocity * FOLLOW_MAX_SPEEDUP,
-        FOLLOW_MIN_CATCH_UP_VELOCITY,
-      );
-      let next = position + Math.min(maxVelocity, Math.max(0, velocity)) * step;
-      // Catching up never overtakes the reading.
-      if (position <= to.position) next = Math.min(next, to.position);
-      position = Math.min(next, index + 1);
-    }
-    from = to;
-    progresses.push(position - index);
-    previousAt = at;
-    if (position >= index + 1) break;
+  const progresses: number[] = [];
+  for (let at = startsAt; ; at += PLAN_STEP_MS) {
+    progresses.push(progressAt(Math.min(at, arrivesAt)));
+    if (at >= arrivesAt) break;
   }
-  return {
-    startsAt,
-    progresses,
-    arrivesAt: Math.min(arrivesAt, startsAt + (progresses.length - 1) * FOLLOW_STEP_MS),
-  };
+  return { startsAt, arrivesAt, progresses };
 }
 
 type DatedJourneyMotion = {
@@ -454,7 +301,6 @@ type DatedJourneyMotion = {
    */
   readAt: number;
   shown: DatedJourneyPlacement;
-  delays: DelayHistory;
 };
 
 /**
@@ -505,7 +351,6 @@ function placementFromPlan(
   feedNow: number,
   readPhase: DatedJourneyPlacementPhase,
   motion: DatedJourneyPlacementMotion,
-  placedAfterLinks?: number,
 ): DatedJourneyPlacement {
   const progress = getPlanProgress(plan, feedNow);
   const isAtFirstCall = index === 0 && progress <= SETTLED_TOLERANCE;
@@ -514,14 +359,13 @@ function placementFromPlan(
     (readPhase === "beforeStart" && isAtFirstCall) || (readPhase === "afterEnd" && isAtLastCall)
       ? readPhase
       : "running";
-  const end = getPlanEnd(plan);
+  const end = plan.arrivesAt;
   const finalProgress = plan.progresses[plan.progresses.length - 1];
   const trajectory: DatedJourneySegmentTrajectory | undefined =
     phase === "running" && end > feedNow && finalProgress > progress + SETTLED_TOLERANCE
       ? {
           startsAt: plan.startsAt,
           progresses: plan.progresses,
-          startProgress: plan.progresses[0],
           arrivesAt: end,
           sampledAt: feedNow,
         }
@@ -532,28 +376,33 @@ function placementFromPlan(
     progress,
     phase,
     motion,
-    ...(placedAfterLinks !== undefined ? { placedAfterLinks } : {}),
     ...(trajectory ? { trajectory } : {}),
   };
 }
 
-/** Forward corrections meet arrival deadlines; backward corrections stay within the stop grace. */
+/** Where a dated journey's mark is: travelling on from where it was shown, never backwards. */
 export function getDatedJourneyPlacement(
   motions: DatedJourneyMotions,
   stopEvent: StopEvent,
-  feedNow: number,
+  clockNow: number,
   standFrom?: number,
 ): DatedJourneyPlacement | null {
   const key = getDatedJourneyMarkKey(stopEvent);
   const previous = motions.get(key);
+  // A mark's time never runs back: a clock a little behind the one it was shown at reads as that.
+  const feedNow =
+    previous &&
+    clockNow < previous.shownAt &&
+    previous.shownAt - clockNow < DATED_JOURNEY_MOTION_STALE_MS
+      ? previous.shownAt
+      : clockNow;
   if (previous?.shownAt === feedNow) return previous.shown;
   if (stopEvent.status === "cancelled") {
     motions.delete(key);
     return null;
   }
 
-  const delays: DelayHistory = previous?.delays ?? new Map();
-  const { calls, originStatedShift } = getTimedCalls(stopEvent, delays, feedNow);
+  const { calls, originStatedShift } = getTimedCalls(stopEvent);
   const context: CallPositionContext = {
     isMonitored: isMonitoredDatedJourney(stopEvent),
     hasWaitingMark: previous?.shown.phase === "beforeStart",
@@ -569,8 +418,7 @@ export function getDatedJourneyPlacement(
   const timelineKey = getTimelineKey(calls);
 
   if (reading === "unplaceable") {
-    // Held on its own plan: the reading says nothing about the vehicle. Views keep their own feed
-    // clocks, so one a little behind keeps the ground another has shown.
+    // Held on its own plan: the reading says nothing about the vehicle.
     if (
       !previous ||
       feedNow - previous.readAt >= DATED_JOURNEY_MOTION_STALE_MS ||
@@ -580,17 +428,13 @@ export function getDatedJourneyPlacement(
     }
     const shown: DatedJourneyPlacement = {
       ...previous.shown,
-      progress:
-        feedNow < previous.shownAt
-          ? previous.shown.progress
-          : getPlanProgress(previous.plan, feedNow),
+      progress: getPlanProgress(previous.plan, feedNow),
       phase: "running",
       motion: "travelled",
     };
-    delete shown.placedAfterLinks;
     rememberMotion(motions, key, {
       ...previous,
-      shownAt: Math.max(previous.shownAt, feedNow),
+      shownAt: feedNow,
       shown,
     });
     return shown;
@@ -601,11 +445,9 @@ export function getDatedJourneyPlacement(
   if (previous && feedNow - previous.shownAt < DATED_JOURNEY_MOTION_STALE_MS) {
     const index = findLinkIndex(calls, previous.fromStopId, previous.toStopId);
     if (index >= 0) {
-      const planEnd = getPlanEnd(previous.plan);
-      // A step back of the feed clock is not travel: the mark keeps the ground it was shown on.
-      const from = feedNow < previous.shownAt ? feedNow : Math.min(feedNow, planEnd);
-      const progress =
-        feedNow < previous.shownAt ? previous.shown.progress : getPlanProgress(previous.plan, from);
+      const planEnd = previous.plan.arrivesAt;
+      const from = Math.min(feedNow, planEnd);
+      const progress = getPlanProgress(previous.plan, from);
       drawn =
         progress >= 1 && index + 1 < calls.length - 1
           ? { index: index + 1, progress: 0, from, isPlanCurrent: false }
@@ -621,63 +463,36 @@ export function getDatedJourneyPlacement(
   const readIndex = Math.min(calls.length - 2, Math.floor(reading.position));
   const readProgress = clampUnit(reading.position - readIndex);
   const distance = drawn ? reading.position - (drawn.index + drawn.progress) : undefined;
-  const hasPassedArrival =
-    drawn !== undefined &&
-    distance !== undefined &&
-    distance > 0 &&
-    calls[drawn.index + 1].arrival <= feedNow;
-  const hasNotLeft =
-    drawn !== undefined &&
-    reading.position === drawn.index &&
-    drawn.progress > 0 &&
-    drawn.progress <= NEAR_STOP_RETURN_PROGRESS;
   let index: number;
   let plan: LinkPlan;
   let motion: DatedJourneyPlacementMotion;
-  if (drawn && hasNotLeft) {
-    index = drawn.index;
-    plan = planLink(calls, context, index, 0, feedNow);
-    motion = "placed";
-  } else if (
-    drawn &&
-    distance !== undefined &&
-    distance <= PLACEMENT_DISTANCE_LINKS &&
-    !hasPassedArrival
-  ) {
+  // A mark ahead of its reading always travels on; one behind is placed only when far behind.
+  if (drawn && distance !== undefined && distance <= PLACEMENT_DISTANCE_LINKS) {
     index = drawn.index;
     plan =
       drawn.isPlanCurrent && previous
         ? previous.plan
-        : planLink(calls, context, index, drawn.progress, drawn.from);
+        : planLink(calls, index, drawn.progress, drawn.from);
     motion = "travelled";
   } else {
     index = readIndex;
-    plan = planLink(calls, context, index, readProgress, feedNow);
+    plan = planLink(calls, index, readProgress, feedNow);
     motion = "placed";
   }
 
   if (getPlanProgress(plan, feedNow) >= 1 && index + 1 < calls.length - 1) {
     index += 1;
-    plan = planLink(calls, context, index, 0, feedNow);
+    plan = planLink(calls, index, 0, feedNow);
   }
-  const shown = placementFromPlan(
-    calls,
-    index,
-    plan,
-    feedNow,
-    reading.phase,
-    motion,
-    motion === "placed" && distance !== undefined ? Math.abs(distance) : undefined,
-  );
+  const shown = placementFromPlan(calls, index, plan, feedNow, reading.phase, motion);
   rememberMotion(motions, key, {
     timelineKey,
     fromStopId: shown.fromStopId,
     toStopId: shown.toStopId,
     plan,
-    shownAt: Math.max(previous?.shownAt ?? feedNow, feedNow),
+    shownAt: feedNow,
     readAt: feedNow,
     shown,
-    delays,
   });
   sweepDatedJourneyMotions(motions, feedNow);
   return shown;

@@ -21,7 +21,6 @@ const mark: TrajectoryAnimationFields = {
   progress: 1 / 3,
   trajectory: {
     startsAt: start,
-    startProgress: 0,
     progresses,
     arrivesAt: start + 60_000,
     sampledAt: start + 20_000,

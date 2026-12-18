@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { getDatedJourneyTimeline } from "../src/lib/dated-journey-timeline.ts";
+import { getCallShiftMs, getDatedJourneyTimeline } from "../src/lib/dated-journey-timeline.ts";
 import { findFinalCallInstant, getCallInstant } from "../src/lib/calls.ts";
 import { isDatedJourneyInArea } from "../src/lib/dated-journey-discovery.ts";
 import { createStopEvent } from "./support/fixtures.ts";
@@ -69,4 +69,17 @@ test("a prediction to the second wins over its rounded delay and carries on to u
   assert.equal(first.departure, Date.parse("2026-10-17T21:05:12Z"));
   assert.equal(second.arrival, Date.parse("2026-10-17T21:07:12Z"));
   assert.equal(getCallInstant(calls[0]), Date.parse("2026-10-17T21:05:12Z"));
+});
+
+test("a departure without its own prediction takes the arrival's to the second, not its minute", () => {
+  const call = {
+    stopName: "Marktplatz",
+    timetabledArrivalTime: "2026-12-18T10:00:00Z",
+    timetabledDepartureTime: "2026-12-18T10:01:00Z",
+    estimatedArrivalTime: "2026-12-18T10:01:40Z",
+    delayMinutes: 2,
+  };
+
+  assert.equal(getCallShiftMs(call, "departure"), 100_000);
+  assert.equal(getCallShiftMs({ ...call, estimatedArrivalTime: undefined }, "departure"), 120_000);
 });

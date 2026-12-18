@@ -17,6 +17,14 @@ the Zentrum plan and the region plan exist only for it.
 - The feed prefixes Karlsruhe's stop names with `KA ` or `Karlsruhe `.
 - Times carry seconds; about 80 % of timetabled and estimated times have non-zero seconds. Of 40
   Europaplatz departures, 28 had a prediction.
+- Predictions move in steps of 6 s: every deviation is a multiple of a tenth of a minute. Trams'
+  predictions carry seconds in 95–99 % of calls, the S-Bahn's in 38–95 %; S1, S4, S5, S11 and S51
+  are timetabled to the minute (18 December 2026, 30 min of 57 journeys read every 5 s).
+- A prediction changes about nine times before its event, by a median 24 s, as often earlier as
+  later. A departure's prediction is held until the vehicle has left and then set later: 69 % of
+  departures (arrivals 40 %) were stated in the past and moved later. At the predicted departure
+  the settled one is a median 18 s later, settling about 20 s after it. Reading a journey more
+  often than every 30 s, or timed to its departures and arrivals, knows no more at the event.
 
 ## Stop places
 

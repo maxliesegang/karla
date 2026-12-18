@@ -91,8 +91,6 @@ export type ZentrumSchematicVehicle = {
   path: ZentrumSchematicVehiclePath;
   /** Only travelled motion is animated as a journey; a placement is painted where it belongs. */
   motion: DatedJourneyPlacementMotion;
-  /** See `DatedJourneyPlacement.placedAfterLinks`. */
-  placedAfterLinks?: number;
   /** The curve the mark is animated along between ticks, where the placement planned one. */
   trajectory?: DatedJourneySegmentTrajectory;
 };
@@ -783,7 +781,6 @@ type ZentrumSchematicPlacedDatedJourney = {
   phase: DatedJourneyPlacementPhase;
   markerKey: string;
   motion: DatedJourneyPlacementMotion;
-  placedAfterLinks?: number;
   trajectory?: DatedJourneySegmentTrajectory;
   /**
    * The corridors from the one the vehicle is on to the end of its dated journey through the plan.
@@ -954,7 +951,6 @@ const getZentrumSchematicPlacedDatedJourneys = (
       phase: placement.phase,
       markerKey,
       motion: placement.motion,
-      placedAfterLinks: placement.placedAfterLinks,
       trajectory: placement.trajectory,
       aheadCorridorIds,
       aheadStops,
@@ -1168,7 +1164,6 @@ export function getZentrumSchematicVehicles(
       aheadStops,
       markerKey,
       motion,
-      placedAfterLinks,
       trajectory,
       via,
       leaving,
@@ -1209,7 +1204,6 @@ export function getZentrumSchematicVehicles(
         ),
         path,
         motion,
-        placedAfterLinks,
         trajectory,
         x: placement.x,
         y: placement.y,

@@ -4,8 +4,6 @@ import type { DatedJourneySegmentTrajectory } from "../src/lib/vehicle-positioni
 import {
   canReuseAnimatedValue,
   getTrajectoryKeyframes,
-  isCorrectivePlacement,
-  PLACEMENT_CORRECTION_MAX_LINKS,
   TRAJECTORY_CORRECTION_MS,
 } from "../src/lib/vehicle-trajectory-animation.ts";
 
@@ -16,7 +14,6 @@ const progresses = Array.from({ length: 61 }, (_, second) => second / 60);
 const trajectory: DatedJourneySegmentTrajectory = {
   startsAt: start,
   progresses,
-  startProgress: 0,
   arrivesAt: start + 60_000,
   sampledAt: start,
 };
@@ -119,15 +116,6 @@ test("a drawing that cannot state a transform at a progress is not keyframed the
   });
   assert.ok(keyframes.length > 0);
   assert.ok(keyframes.every(({ value }) => readProgress(value) <= 0.5));
-});
-
-test("a placement within the correction band is corrective, and nothing else is", () => {
-  // No travel stated: a first paint, with no drawn mark to correct from — snapped, as every
-  // unmeasurable placement is. Within the band, a correction over; past it, a snap.
-  assert.equal(isCorrectivePlacement(undefined), false);
-  assert.equal(isCorrectivePlacement(0), true);
-  assert.equal(isCorrectivePlacement(PLACEMENT_CORRECTION_MAX_LINKS), true);
-  assert.equal(isCorrectivePlacement(PLACEMENT_CORRECTION_MAX_LINKS + 0.1), false);
 });
 
 test("a lit stretch's dash offset is not carried onto the next link", () => {

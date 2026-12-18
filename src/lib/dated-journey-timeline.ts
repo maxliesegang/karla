@@ -13,22 +13,34 @@ export function getTimetabledCallInstant(call: Call, end: CallEnd): number | und
   return Number.isFinite(instant) ? instant : undefined;
 }
 
-function getOwnShiftMs(call: Call, end: CallEnd): number | undefined {
+function getEstimatedShiftMs(call: Call, end: CallEnd): number | undefined {
   const timetabled = getTimetabledCallInstant(call, end);
   const estimated = Date.parse(
     (end === "arrival" ? call.estimatedArrivalTime : call.estimatedDepartureTime) ?? "",
   );
-  if (Number.isFinite(estimated) && timetabled !== undefined) return estimated - timetabled;
+  return Number.isFinite(estimated) && timetabled !== undefined
+    ? estimated - timetabled
+    : undefined;
+}
+
+function getStatedShiftMs(call: Call, end: CallEnd): number | undefined {
   const minutes = end === "arrival" ? call.arrivalDelayMinutes : call.delayMinutes;
   return minutes === undefined ? undefined : minutes * 60_000;
 }
 
 /**
- * A call end's deviation: its own prediction or delay, else the other end's. `undefined`: the call
- * is not monitored.
+ * A call end's deviation: a prediction at either end before a stated minute delay, its own end
+ * first. `undefined`: the call is not monitored.
  */
-export const getCallShiftMs = (call: Call, end: CallEnd): number | undefined =>
-  getOwnShiftMs(call, end) ?? getOwnShiftMs(call, end === "arrival" ? "departure" : "arrival");
+export const getCallShiftMs = (call: Call, end: CallEnd): number | undefined => {
+  const other = end === "arrival" ? "departure" : "arrival";
+  return (
+    getEstimatedShiftMs(call, end) ??
+    getEstimatedShiftMs(call, other) ??
+    getStatedShiftMs(call, end) ??
+    getStatedShiftMs(call, other)
+  );
+};
 
 /** Missing deviations inherit the nearest stated one; expected calls never run backwards. */
 export function getDatedJourneyTimeline(calls: readonly Call[]): TimedDatedJourneyCall[] {

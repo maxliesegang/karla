@@ -77,8 +77,6 @@ export type LineDiagramVehicle = {
   phase: DatedJourneyPlacementPhase;
   /** See `DatedJourneyPlacement.motion`. */
   motion: DatedJourneyPlacementMotion;
-  /** See `DatedJourneyPlacement.placedAfterLinks`. */
-  placedAfterLinks?: number;
   /** One stable animation to the next stop, replaced only when its timing changes. */
   trajectory?: DatedJourneySegmentTrajectory;
   /** Any other dated journey while one is followed, tinted so the ride stands out. */
@@ -112,7 +110,6 @@ type PlacedLineDiagramVehicle = {
   directionArrow: "↑" | "↓";
   phase: DatedJourneyPlacementPhase;
   motion: DatedJourneyPlacementMotion;
-  placedAfterLinks?: number;
   trajectory?: DatedJourneySegmentTrajectory;
   realtimeQuality: number;
 };
@@ -311,7 +308,6 @@ function findPlacementRows(
     progress: toStretch(progress),
     trajectory: trajectory && {
       ...trajectory,
-      startProgress: toStretch(trajectory.startProgress),
       progresses: trajectory.progresses.map(toStretch),
     },
   };
@@ -396,7 +392,6 @@ function placeVehicles(
       directionArrow: toIndex > fromIndex ? "↓" : "↑",
       phase: placement.phase,
       motion: placement.motion,
-      placedAfterLinks: placement.placedAfterLinks,
       trajectory: link.trajectory,
       realtimeQuality: getRealtimeQuality(candidate),
     });
@@ -499,7 +494,6 @@ function mergeJoinedPortions(
       destinationLabel: getDestinationLabel(portions),
       phase: representative.phase,
       motion: representative.motion,
-      placedAfterLinks: representative.placedAfterLinks,
       trajectory: representative.trajectory,
       isOtherDatedJourney: Boolean(selectedStopEvent) && !isSelected,
       isSelected,

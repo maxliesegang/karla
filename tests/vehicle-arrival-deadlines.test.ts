@@ -7,10 +7,7 @@ import {
   getDatedJourneyPlacement,
   getDatedJourneyTrajectoryProgress,
 } from "../src/lib/vehicle-positioning";
-import {
-  getTrajectoryKeyframes,
-  isCorrectivePlacement,
-} from "../src/lib/vehicle-trajectory-animation";
+import { getTrajectoryKeyframes } from "../src/lib/vehicle-trajectory-animation";
 
 const start = Date.parse("2026-10-07T10:00:00Z");
 const call = createCall(start);
@@ -84,14 +81,16 @@ test("a revision more than two links behind never relocates a departed marker ba
   assert.ok(before && after && after.progress >= before.progress);
 });
 
-test("a revised arrival already in the past places the mark forward at once, drawn as a slide", () => {
+test("a revised arrival already in the past is caught up by travelling, not by a jump", () => {
   const motions = createDatedJourneyMotions();
-  getDatedJourneyPlacement(motions, reading(4), start + 60_000);
+  const before = getDatedJourneyPlacement(motions, reading(4), start + 60_000);
   const corrected = getDatedJourneyPlacement(motions, reading(1), start + 61_000);
-  assert.equal(corrected?.fromStopId, "b");
-  assert.equal(corrected?.progress, 0);
-  assert.equal(corrected?.motion, "placed");
-  // Within a link, so the drawing corrects over a few seconds rather than snapping.
-  assert.ok((corrected?.placedAfterLinks ?? 0) > 0);
-  assert.ok(isCorrectivePlacement(corrected?.placedAfterLinks));
+  assert.equal(corrected?.fromStopId, "a");
+  assert.equal(corrected?.motion, "travelled");
+  assert.ok(before && corrected && corrected.progress >= before.progress);
+  assert.ok(corrected?.trajectory && corrected.trajectory.arrivesAt <= start + 69_000);
+  assert.equal(
+    getDatedJourneyTrajectoryProgress(corrected.trajectory, corrected.trajectory.arrivesAt),
+    1,
+  );
 });

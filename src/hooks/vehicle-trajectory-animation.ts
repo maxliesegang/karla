@@ -7,7 +7,6 @@ import {
 import {
   type TrajectoryAnimationProperty,
   canReuseAnimatedValue,
-  isCorrectivePlacement,
   getTrajectoryKeyframes,
   TRAJECTORY_CORRECTION_MS,
 } from "../lib/vehicle-trajectory-animation";
@@ -28,8 +27,6 @@ export type TrajectoryAnimationFields = {
   trajectory?: DatedJourneySegmentTrajectory;
   /** Only travelled motion is animated. */
   motion: DatedJourneyPlacementMotion;
-  /** See `DatedJourneyPlacement.placedAfterLinks`. */
-  placedAfterLinks?: number;
   /** The tick's progress, which the base style is painted at. */
   progress: number;
   /** The caller's identity for the trajectory's stretch. */
@@ -75,16 +72,15 @@ export function useVehicleTrajectoryAnimations<Mark extends TrajectoryAnimationF
     if (!layer) return;
     const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     const liveKeys = new Set<string>();
-    // A replan continues from the painted position, captured before cancelling. A placement does
-    // not, except one within a link, which would otherwise blink. A geometry change does not either.
+    // A replan continues from the painted position, captured before cancelling; a placement or a
+    // geometry change does not.
     const readReusableAnimatedValue = (
       element: HTMLElement | SVGElement,
       mark: Mark,
       active: KeptAnimation | undefined,
     ): string | undefined => {
-      const isCorrective = mark.motion !== "placed" || isCorrectivePlacement(mark.placedAfterLinks);
       if (
-        !isCorrective ||
+        mark.motion === "placed" ||
         !active ||
         active.geometrySignature !== geometrySignature ||
         !canReuseAnimatedValue(property, active.linkKey, mark.linkKey)
@@ -107,8 +103,8 @@ export function useVehicleTrajectoryAnimations<Mark extends TrajectoryAnimationF
         continue;
       }
       if (!mark.trajectory) {
-        // No journey to plan. A correctable placement is carried over a few seconds from the old
-        // animation's paint; anything else snaps to where it belongs.
+        // No journey to plan. Travel is carried over a few seconds from the old animation's paint;
+        // a placement snaps to where it belongs.
         const signature = ["held", mark.linkKey, fromValue, geometrySignature ?? ""].join(":");
         const active = animationsRef.current.get(mark.key);
         if (active?.signature === signature) continue;
@@ -130,11 +126,11 @@ export function useVehicleTrajectoryAnimations<Mark extends TrajectoryAnimationF
         continue;
       }
       const { trajectory } = mark;
-      const plannedFromValue = getValue(mark, trajectory.startProgress);
+      const plannedFromValue = getValue(mark, trajectory.progresses[0]);
       if (!plannedFromValue) continue;
       const signature = [
         mark.linkKey,
-        trajectory.startProgress,
+        trajectory.progresses[0],
         trajectory.startsAt,
         trajectory.arrivesAt,
         trajectory.progresses.length,

@@ -1,5 +1,5 @@
 import {
-  FOLLOW_STEP_MS,
+  PLAN_STEP_MS,
   getDatedJourneyTrajectoryProgress,
   type DatedJourneySegmentTrajectory,
 } from "./vehicle-positioning";
@@ -12,16 +12,6 @@ import {
 
 /** A revised prediction meets the painted marker over this short visual correction. */
 export const TRAJECTORY_CORRECTION_MS = 3_000;
-
-/**
- * A placement within this many links is corrected over `TRAJECTORY_CORRECTION_MS` like a replan;
- * further ones are painted where they belong.
- */
-export const PLACEMENT_CORRECTION_MAX_LINKS = 1;
-
-/** Whether a placement is short enough to be corrected rather than snapped. */
-export const isCorrectivePlacement = (placedAfterLinks: number | undefined): boolean =>
-  placedAfterLinks !== undefined && placedAfterLinks <= PLACEMENT_CORRECTION_MAX_LINKS;
 
 /** The property a mark's position is stated in: its transform, or a stroke's dash offset. */
 export type TrajectoryAnimationProperty = "transform" | "strokeDashoffset";
@@ -81,7 +71,7 @@ export function getTrajectoryKeyframes({
     ? Math.min(trajectory.arrivesAt, animationStartsAt + TRAJECTORY_CORRECTION_MS)
     : animationStartsAt;
   const sampleTimes = trajectory.progresses.map(
-    (_, index) => trajectory.startsAt + index * FOLLOW_STEP_MS,
+    (_, index) => trajectory.startsAt + index * PLAN_STEP_MS,
   );
   const times = [
     animationStartsAt,
