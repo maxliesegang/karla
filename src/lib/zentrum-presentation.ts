@@ -68,9 +68,11 @@ export function getZentrumRidePresentation(
   };
 }
 
+/** How old the oldest reading behind the marks is; nothing below `shownFromSeconds`. */
 export function getZentrumPositionFreshness(
   datedJourneys: readonly StopEvent[],
   now: number,
+  shownFromSeconds = 0,
 ): string {
   if (datedJourneys.length === 0) return "";
   const stamps = datedJourneys.map(
@@ -81,6 +83,7 @@ export function getZentrumPositionFreshness(
     0,
     Math.floor((now - Math.min(...stamps.flatMap((stamp) => stamp ?? []))) / 1_000),
   );
+  if (ageSeconds < shownFromSeconds) return "";
   const age = ageSeconds < 60 ? `${ageSeconds} s` : `${Math.floor(ageSeconds / 60)} min`;
   return `${ageSeconds > 90 ? "Ältere Positionsdaten" : "Positionsdaten"} · bis zu ${age} alt`;
 }

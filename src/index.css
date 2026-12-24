@@ -6095,16 +6095,19 @@ button.line-diagram-bundle-option:focus-visible {
     width: 40px;
     height: 40px;
   }
-  /* Stacked, the plan's foot is mid-screen and its lower right holds the east names; the controls
-     sit over the track ends in the top corner instead, and their panels open downward. */
-  .zentrum-plan-controls {
-    top: 10px;
-    bottom: auto;
+  /* The controls stay in the lower right, where they cover the fewest names while the plan is
+     dragged. Their panels keep within the plan; the search opens at its top, clear of the
+     keyboard. */
+  .zentrum-schematic-stage {
+    container-type: size;
   }
-  .zentrum-stop-search-panel,
-  .zentrum-plan-options-panel {
-    top: 0;
+  .zentrum-stop-search-panel {
+    top: calc(100% + 20px - 100cqh);
     bottom: auto;
+    max-height: min(400px, calc(100cqh - 20px));
+  }
+  .zentrum-plan-options-panel {
+    max-height: min(560px, calc(100cqh - 20px));
   }
   /* Stacked, the band navigation is the surface that pins: the bar names the page, the navigation
      names the band, and the band headings slide under both. Its height is one value because the

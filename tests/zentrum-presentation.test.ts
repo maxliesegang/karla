@@ -163,3 +163,16 @@ test("position freshness uses sequence age and retained coverage rather than boa
   );
   assert.equal(getZentrumPositionFreshness([createStopEvent()], 120_000), "Datenalter unbekannt");
 });
+
+test("a position age below the shown one stays unsaid, an unknown age never does", () => {
+  const datedJourney = createStopEvent({ readAt: { rowReadAt: 0, sequenceReadAt: 100_000 } });
+  assert.equal(getZentrumPositionFreshness([datedJourney], 159_000, 60), "");
+  assert.equal(
+    getZentrumPositionFreshness([datedJourney], 160_000, 60),
+    "Positionsdaten · bis zu 1 min alt",
+  );
+  assert.equal(
+    getZentrumPositionFreshness([createStopEvent()], 120_000, 60),
+    "Datenalter unbekannt",
+  );
+});

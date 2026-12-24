@@ -85,6 +85,7 @@ export function ZentrumSchematic({
   isLoading,
   isShowingKeptPlan = false,
   isFullscreen,
+  isStacked,
   locationNote,
   onSelectLine,
   onSelectStop,
@@ -186,6 +187,8 @@ export function ZentrumSchematic({
   const freshness = getZentrumPositionFreshness(
     vehicles.map(({ stopEvent }) => stopEvent),
     readingNow,
+    // On a phone the note covers stop names, so it waits until it has something to warn of.
+    isStacked ? 60 : 0,
   );
   const selectedVehicle = vehicles.find((vehicle) => vehicle.id === selectedVehicleId);
   const selectedStop =
