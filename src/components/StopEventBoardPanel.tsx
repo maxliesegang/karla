@@ -1,6 +1,7 @@
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { CSSProperties, ReactNode, Ref } from "react";
 import { getStopEventLineSign } from "../data/line-signs";
+import { isExceptionalOperationNote } from "../data/operational-exceptions";
 import type {
   StopEvent,
   StopEventBoard,
@@ -145,6 +146,9 @@ function StopEventRow({
   // A row tap gives the same address at every width; the diagram it opens can start the ride.
   const timeReading = getDepartureTimeReading(stopEvent);
   const vehicleAccessLabel = getVehicleAccessLabel(stopEvent);
+  // A cancelled row's note is its reason, already set apart.
+  const hasExceptionalNote =
+    stopEvent.status !== "cancelled" && isExceptionalOperationNote(stopEvent.serviceNote);
   const nextCompatibleReading = nextCompatibleStopEvent
     ? getCountdownReading(nextCompatibleStopEvent, feedNow, countdownOptions)
     : undefined;
@@ -188,8 +192,12 @@ function StopEventRow({
         <DepartureCountdown reading={getCountdownReading(stopEvent, feedNow, countdownOptions)} />
       </span>
       <span className="departure-destination">
-        {stopEvent.destinationText}
-        {stopEvent.serviceNote && <em>{stopEvent.serviceNote}</em>}
+        <span>{stopEvent.destinationText}</span>
+        {stopEvent.serviceNote && (
+          <em className={hasExceptionalNote ? "exceptional" : undefined}>
+            {stopEvent.serviceNote}
+          </em>
+        )}
       </span>
       <span className="departure-meta">
         {joinedLabel && <strong className="departure-joined-service">{joinedLabel}</strong>}
@@ -200,7 +208,11 @@ function StopEventRow({
         )}
         {timeReading && <DepartureTime reading={timeReading} />}
         {/* Only what the countdown and time do not already say. */}
-        {stopEvent.status !== "cancelled" && getStopEventStatusLabel(stopEvent)}
+        {stopEvent.status === "diverted"
+          ? !hasExceptionalNote && (
+              <span className="departure-diversion">{getStopEventStatusLabel(stopEvent)}</span>
+            )
+          : stopEvent.status !== "cancelled" && getStopEventStatusLabel(stopEvent)}
         {/* Only for a vehicle that is not step-free, in words; the norm is spoken. */}
         {stopEvent.status !== "cancelled" && vehicleAccessLabel && (
           <span className="departure-access">{vehicleAccessLabel}</span>

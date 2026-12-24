@@ -143,7 +143,7 @@ export function ZentrumStopPanel({
                     {vehicleId !== undefined && (
                       <span className="zentrum-panel-on-plan" title="Schon im Plan" />
                     )}
-                    {stopEvent.destinationText}
+                    <span>{stopEvent.destinationText}</span>
                   </span>
                   <span className="departure-meta">
                     {timeReading && <DepartureTime reading={timeReading} />}

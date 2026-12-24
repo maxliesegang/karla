@@ -3485,20 +3485,21 @@ button.brand:active .brand-mark,
   flex-wrap: wrap;
   align-items: center;
   justify-content: flex-start;
-  gap: 4px 6px;
+  gap: 4px 10px;
   color: var(--ink-soft);
   font-size: 12px;
 }
 /* Printed only where the operator says the vehicle is not step-free, so it is always an exception
    and never a column. A word rather than a mark: it has to be readable by someone who has never
    seen this board, and it must survive greyscale. */
-.departure-access {
+.departure-access,
+.departure-diversion {
   flex: 0 0 auto;
   color: var(--warning-ink);
   font-weight: 700;
 }
-.departure.cancelled .departure-destination,
-.departure.cancelled .departure-countdown {
+/* Only the destination is struck: "entfällt" and the operator's reason still hold. */
+.departure.cancelled .departure-destination > span {
   text-decoration: line-through;
   opacity: 0.62;
 }
@@ -3509,7 +3510,6 @@ button.brand:active .brand-mark,
 .departure-countdown strong.cancelled {
   font-size: clamp(20px, 1.7vw, 26px);
   color: var(--ink-soft);
-  text-decoration: none;
 }
 .departure .departure-destination em {
   display: block;
@@ -3521,8 +3521,18 @@ button.brand:active .brand-mark,
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+.departure .departure-destination em.exceptional {
+  color: var(--warning-ink);
+}
+/* The board states a destination in full, on two lines if need be. */
+.departure-board-list .departure-destination,
+.departure-board-list .departure-destination em {
+  overflow: visible;
+  line-height: 1.2;
+  overflow-wrap: break-word;
+  white-space: normal;
+}
 .departure-meta b {
-  margin-left: 4px;
   font-weight: 600;
 }
 .departure-next-service {
@@ -5402,10 +5412,6 @@ button.line-diagram-bundle-option:focus-visible {
   color: #7a4e05;
   font-size: 12px;
   font-weight: 650;
-}
-.departure.diverted .departure-meta {
-  color: #7a4e05;
-  font-weight: 700;
 }
 .departure-countdown strong.cancelled {
   font-size: clamp(15px, 1.2vw, 19px);
