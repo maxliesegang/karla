@@ -377,12 +377,14 @@ function ZentrumSchematicVehicleMark({
       <svg aria-hidden="true" viewBox="0 0 36 36">
         <path d="M9 11.25H21L34.5 18L21 24.75H9A6.75 6.75 0 0 1 9 11.25Z" />
       </svg>
-      {/* The sign the line diagram hangs on its vehicles, with the wait in it. */}
-      {countdown && (
-        <b className="zentrum-schematic-vehicle-tag" aria-hidden="true">
-          {vehicle.lineId} · {countdown}
-        </b>
-      )}
+      {/* The sign the line diagram hangs on its vehicles: with the wait in it, or on hover alone. */}
+      <b
+        className="zentrum-schematic-vehicle-tag"
+        data-on-hover={countdown ? undefined : "true"}
+        aria-hidden="true"
+      >
+        {countdown ? `${vehicle.lineId} · ${countdown}` : vehicle.lineId}
+      </b>
     </button>
   );
 }

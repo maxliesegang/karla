@@ -1590,6 +1590,10 @@ button.brand:active .brand-mark,
   transform: translateX(-50%);
   pointer-events: none;
 }
+.zentrum-schematic-vehicle:not(:hover, :focus-visible)
+  > .zentrum-schematic-vehicle-tag[data-on-hover="true"] {
+  display: none;
+}
 /* The panel beside the plan, written as the departure board is: the name, the readings, rows. */
 .zentrum-panel {
   grid-area: panel;

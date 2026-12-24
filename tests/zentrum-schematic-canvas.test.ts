@@ -197,6 +197,16 @@ for (const atStation of [true, false]) {
       const marks = container.querySelectorAll<HTMLButtonElement>(".zentrum-schematic-vehicle");
       assert.equal(marks.length, 2);
       assert.match(marks[0].title, /nach Fahrplan/);
+      assert.deepEqual(
+        [...marks].map((mark) => {
+          const tag = mark.querySelector<HTMLElement>(".zentrum-schematic-vehicle-tag");
+          return [tag?.textContent, tag?.dataset.onHover];
+        }),
+        [
+          ["S1", "true"],
+          ["S2", "true"],
+        ],
+      );
       assert.equal(marks[0].dataset.atStop, atStation ? "true" : undefined);
       assert.equal(marks[0].dataset.unmonitored, "true");
       assert.match(marks[1].title, /3 min alt · Aktualisierung fehlgeschlagen/);
