@@ -1,3 +1,4 @@
+import { Fragment } from "react";
 import type { StopEvent, TransitLine } from "../data/transit-types";
 import type { RidePositionController } from "../hooks/ride-position";
 import { useStopAnnouncements } from "../hooks/stop-announcements";
@@ -12,6 +13,19 @@ import { classNames } from "../lib/class-names";
 import { formatStopCount } from "../lib/text";
 import { LineBadge } from "./LineBadge";
 import { getStopEventAddressId } from "../routing";
+
+/** Lets a double name (`Karlstor/Bundesgerichtshof`) wrap at its slash. */
+const withSlashBreaks = (stopName: string) =>
+  stopName.split("/").map((part, index) => (
+    <Fragment key={index}>
+      {index > 0 && (
+        <>
+          /<wbr />
+        </>
+      )}
+      {part}
+    </Fragment>
+  ));
 
 /**
  * The ride card, always in view: the next stop as a countdown, and the Ausstieg with its stop
@@ -146,7 +160,7 @@ export function RideStatusPanel({
         <div className="ride-status-row">
           <span>
             <small>Nächster Halt</small>
-            <strong>{approach.call.stopName}</strong>
+            <strong>{withSlashBreaks(approach.call.stopName)}</strong>
           </span>
           <span className="ride-status-remaining">
             noch {formatStopCount(approach.stopsToBoarding)} bis Einstieg
@@ -158,7 +172,7 @@ export function RideStatusPanel({
         <div className="ride-status-row">
           <span>
             <small>Ausstieg</small>
-            <strong>{alightingCall.stopName}</strong>
+            <strong>{withSlashBreaks(alightingCall.stopName)}</strong>
           </span>
           <span className="ride-status-remaining">
             noch {formatStopCount(stopsToAlighting ?? 0)}

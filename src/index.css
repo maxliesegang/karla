@@ -5678,6 +5678,7 @@ button.line-diagram-bundle-option:focus-visible {
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
   line-clamp: 2;
+  overflow-wrap: anywhere;
   font-size: 16px;
   font-weight: 700;
   line-height: 1.2;
