@@ -7,6 +7,7 @@ import { AppHeader } from "./components/AppHeader";
 import { AppLoadingScreen } from "./components/AppLoadingScreen";
 import { StopNotFoundView } from "./components/StopNotFoundView";
 import { LineDiagramPanel } from "./components/LineDiagramPanel";
+import { MapLoading } from "./components/MapLoading";
 import { NetworkView } from "./components/NetworkView";
 import { useLocatedStop } from "./components/NearbyStopButton";
 import { NearbyStopsView } from "./components/NearbyStopsView";
@@ -318,7 +319,7 @@ export default function App() {
                     isStacked={isNarrowViewport}
                   />
                 )}
-                <Suspense fallback={<p role="status">Karte wird geladen …</p>}>
+                <Suspense fallback={<MapLoading />}>
                   {activeView === "experiment" && route.experimentMap === "geo" && (
                     <GeoMapView
                       network={observedNetwork}
