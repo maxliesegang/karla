@@ -2886,8 +2886,8 @@ button.brand:active .brand-mark,
   position: sticky;
   top: 0;
   z-index: 3;
-  margin: 16px 0 0;
-  padding: 6px var(--row-inset);
+  margin: 0;
+  padding: 12px var(--row-inset) 7px;
   background: var(--surface-2, var(--surface-3));
   color: var(--ink-soft);
   font-size: 11px;
@@ -2896,9 +2896,6 @@ button.brand:active .brand-mark,
   line-height: 1.1;
   text-transform: uppercase;
   animation: board-heading-enter 0.26s ease-out both;
-}
-.departure-board-boarding-place:first-child > h2 {
-  margin-top: 2px;
 }
 /* Under a place of its own, a platform signpost is the second heading and stops sticking: two
    bands holding the top of the scrollport would leave the rows less room than they say anything. */
@@ -2920,15 +2917,13 @@ button.brand:active .brand-mark,
   display: flex;
   align-items: baseline;
   gap: 8px;
-  margin: 14px 0 0;
-  padding: 7px var(--row-inset);
+  /* The air between two groups is inside the band, so no strip of paper splits the table. */
+  margin: 0;
+  padding: 11px var(--row-inset) 6px;
   background: var(--surface-3);
   font-size: 11px;
   letter-spacing: 0;
   line-height: 1.1;
-}
-.departure-board-platform-group:first-child h2 {
-  margin-top: 2px;
 }
 /* A signpost fades in with the rows it stands over, so changing the order reads as one board being
    re-read rather than as headings cutting in over a list that is still settling. Opacity only: a
