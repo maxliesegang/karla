@@ -61,6 +61,8 @@ export const kvvNetwork: NetworkDefinition = {
   bayRunByKey,
   nonDailyLineIds,
   getLineColor: (lineId, mode) => {
+    // E is not one line, and its published red is line 1's.
+    if (lineId === "E") return { color: "#59635f", textColor: "#ffffff" };
     const published = (mode && homeLineColors[`${lineId}|${mode}`]) || homeLineColors[lineId];
     return published && { color: published[0], textColor: published[1] };
   },

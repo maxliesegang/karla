@@ -9,9 +9,10 @@ test("uses colors from the KVV GTFS route catalog", () => {
   assert.equal(createLineSign("SEV 10", "bus").color, "#91268f");
 });
 
-test("disambiguates the two GTFS colors published for line E by mode", () => {
-  assert.equal(createLineSign("E", "tram").color, "#e30613");
-  assert.equal(createLineSign("E", "lightRail").color, "#00975f");
+test("signs E in one gray, whatever its mode", () => {
+  for (const mode of ["tram", "lightRail", "bus"] as const) {
+    assert.equal(createLineSign("E", mode).color, "#59635f");
+  }
 });
 
 test("keeps an unseen live line neutral", () => {
