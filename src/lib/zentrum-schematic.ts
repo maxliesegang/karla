@@ -12,7 +12,7 @@ import {
 } from "./calls";
 import { getDistinctTimetableJourneys, getDatedJourneyMarkKey } from "./journeys";
 import {
-  getDatedJourneyPlacement,
+  getDatedJourneyPlacements,
   type DatedJourneyMotions,
   type DatedJourneyPlacementMotion,
   type DatedJourneyPlacementPhase,
@@ -826,10 +826,17 @@ const getZentrumSchematicPlacedDatedJourneys = (
     reading.linePaths.map(({ lineId, trackId }) => [lineId, trackId]),
   );
   const placedDatedJourneys: ZentrumSchematicPlacedDatedJourney[] = [];
-  for (const stopEvent of stopEvents) {
-    if (!isNetworkRailRow(stopEvent)) continue;
-    const standFrom = turnarounds.standFromByDepartureKey.get(getDatedJourneyMarkKey(stopEvent));
-    const placement = getDatedJourneyPlacement(motions, stopEvent, feedNow, standFrom);
+  const railStopEvents = stopEvents.filter(isNetworkRailRow);
+  const placements = getDatedJourneyPlacements(
+    motions,
+    railStopEvents.map((stopEvent) => ({
+      stopEvent,
+      standFrom: turnarounds.standFromByDepartureKey.get(getDatedJourneyMarkKey(stopEvent)),
+    })),
+    feedNow,
+  );
+  for (const [position, stopEvent] of railStopEvents.entries()) {
+    const placement = placements[position];
     if (!placement) continue;
 
     const calls = collapseTurnaroundCalls(stopEvent.calls ?? []);
@@ -1137,7 +1144,7 @@ const getPathLength = (points: readonly SchematicPoint[]): number =>
   );
 
 /**
- * Positions for observed vehicles whose current link is drawn; `getDatedJourneyPlacement` owns the timing.
+ * Positions for observed vehicles whose current link is drawn; `getDatedJourneyPlacements` owns the timing.
  * Marks ride their line's lane both ways, so meeting trams briefly overlap. Callers ticking every
  * second pass precomputed turnarounds.
  */

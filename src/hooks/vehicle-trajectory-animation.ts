@@ -7,8 +7,8 @@ import {
 import {
   type TrajectoryAnimationProperty,
   canReuseAnimatedValue,
+  getCorrectionMs,
   getTrajectoryKeyframes,
-  TRAJECTORY_CORRECTION_MS,
 } from "../lib/vehicle-trajectory-animation";
 
 /**
@@ -25,7 +25,7 @@ export type TrajectoryAnimationFields = {
    * at its tick position, corrected over where the placement allows.
    */
   trajectory?: DatedJourneySegmentTrajectory;
-  /** Only travelled motion is animated. */
+  /** A placed mark is not animated. */
   motion: DatedJourneyPlacementMotion;
   /** The tick's progress, which the base style is painted at. */
   progress: number;
@@ -114,7 +114,7 @@ export function useVehicleTrajectoryAnimations<Mark extends TrajectoryAnimationF
         if (!paintedValue) continue;
         const animation = element.animate(
           [{ [property]: paintedValue }, { [property]: fromValue }],
-          { duration: TRAJECTORY_CORRECTION_MS, easing: "linear", fill: "both" },
+          { duration: getCorrectionMs(mark.motion), easing: "linear", fill: "both" },
         );
         animationsRef.current.set(mark.key, {
           signature,
@@ -176,6 +176,7 @@ export function useVehicleTrajectoryAnimations<Mark extends TrajectoryAnimationF
               getValue: (progress) => getValue(mark, progress),
               boundaryProgresses: getBoundaryProgresses?.(mark) ?? [],
               paintedValue,
+              correctionMs: getCorrectionMs(mark.motion),
             });
       if (keyframes.length === 0) continue;
       const animation = element.animate(

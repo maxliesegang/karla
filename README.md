@@ -156,6 +156,11 @@ standing mark where the narrow rules in `lib/line-turnarounds.ts` pair them.
 A tram stands on its stop, showing on both sides of the capsule; two facing each other on one lane
 each show only their nose.
 
+Marks aim for the stated arrivals, travel only forward and keep their order between two stop points.
+Where the feed has two of them the other way round by more than 30 s, both glide to their stated
+positions within a second; only then may a mark move back. `tests/demo/vehicle-exchange.html` shows
+such an exchange on the dev server.
+
 ### Directions
 
 A direction is named by the place its corridor heads into (`Richtung Ettlingen`, not the headsign

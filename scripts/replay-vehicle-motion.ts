@@ -1,13 +1,16 @@
 /**
  * Replays a recording (`record-journey-readings.ts`) through vehicle motion models (the app's
- * `getDatedJourneyPlacement`, and any variant beside it) at one-second ticks, as the app would read it, and reports how each moves: reverses, jumps, mid-link stops,
- * distance from hindsight, and how early or late marks leave and reach stops.
+ * `getDatedJourneyPlacements`, and any variant beside it) at one-second ticks, all journeys
+ * together, as the app would read it. Reports how each moves: reverses, jumps, mid-link stops,
+ * overtakes and exchanges on one link, distance from hindsight, and how early or late marks leave
+ * and reach stops.
  *
  *     npm run replay:motion -- scripts/recordings/journey-readings-2026-12-18.jsonl.br [options]
  *
  *       --interval 30     seconds between the app's readings of a journey (default 30)
  *       --jitter 1        seconds the feed clock is set back at random on each read (default 0), as
  *                         a board's server time, stated in whole seconds, re-fixes it
+ *       --exchanges       lists each exchange the app's model makes
  *
  * Hindsight is each call's last stated time once the recording ran a minute past it; positions are
  * the calls' index plus progress along the link.
@@ -18,6 +21,8 @@ import { getDatedJourneyTimeline } from "../src/lib/dated-journey-timeline.ts";
 import {
   createDatedJourneyMotions,
   getDatedJourneyPlacement,
+  getDatedJourneyPlacements,
+  type DatedJourneyPlacement,
 } from "../src/lib/vehicle-positioning.ts";
 import {
   groupByJourney,
@@ -36,7 +41,7 @@ const JUMP_LINKS = 0.5;
 /** A mark standing this long between stops has stopped mid-link. */
 const MID_LINK_STOP_MS = 5_000;
 
-type Options = { path: string; intervalMs: number; jitterMs: number };
+type Options = { path: string; intervalMs: number; jitterMs: number; listsExchanges: boolean };
 
 function parseOptions(argv: readonly string[]): Options {
   const read = (name: string): string | undefined => {
@@ -53,6 +58,7 @@ function parseOptions(argv: readonly string[]): Options {
     path,
     intervalMs: (Number.isFinite(interval) && interval > 0 ? interval : 30) * 1_000,
     jitterMs: (Number(read("jitter")) || 0) * 1_000,
+    listsExchanges: argv.includes("--exchanges"),
   };
 }
 
@@ -136,27 +142,46 @@ function getStandPosition(stands: readonly Stand[], at: number): number | undefi
 
 // --- Models. ---
 
-/** A model places one journey's mark per tick, from the reading the app holds then. */
+/** A model places every journey's mark per tick, from the readings the app holds then. */
 type Model = {
   name: string;
-  place: (stopEvent: StopEvent, stands: readonly Stand[], at: number) => number | undefined;
+  place: (stopEvents: readonly StopEvent[], at: number) => (DatedJourneyPlacement | null)[];
 };
 
 function createAppModel(): Model {
   const motions = createDatedJourneyMotions();
   return {
-    name: "app (arrive on time)",
-    place: (stopEvent, stands, at) => {
-      const placement = getDatedJourneyPlacement(motions, stopEvent, at);
-      if (!placement) return undefined;
-      const index = stands.findIndex(
-        (stand, i) =>
-          stand.stopId === placement.fromStopId && stands[i + 1]?.stopId === placement.toStopId,
-      );
-      return index < 0 ? undefined : index + placement.progress;
-    },
+    name: "app",
+    place: (stopEvents, at) =>
+      getDatedJourneyPlacements(
+        motions,
+        stopEvents.map((stopEvent) => ({ stopEvent })),
+        at,
+      ),
   };
 }
+
+/** The app's motion with every journey blind to the others. */
+function createUnorderedModel(): Model {
+  const motions = createDatedJourneyMotions();
+  return {
+    name: "app, no order",
+    place: (stopEvents, at) =>
+      stopEvents.map((stopEvent) => getDatedJourneyPlacement(motions, stopEvent, at)),
+  };
+}
+
+const getPosition = (
+  stands: readonly Stand[],
+  placement: DatedJourneyPlacement | null,
+): number | undefined => {
+  if (!placement) return undefined;
+  const index = stands.findIndex(
+    (stand, i) =>
+      stand.stopId === placement.fromStopId && stands[i + 1]?.stopId === placement.toStopId,
+  );
+  return index < 0 ? undefined : index + placement.progress;
+};
 
 // --- Replay and measures. ---
 
@@ -166,6 +191,9 @@ type Measures = {
   reversedLinks: number;
   jumps: number;
   midLinkStops: number;
+  /** Pairs on one link whose order changed by travelling. */
+  overtakes: number;
+  exchanges: { at: number; line: string; key: string; link: string; from: number; to: number }[];
   errors: number[];
   departureLags: number[];
   arrivalLags: number[];
@@ -177,77 +205,114 @@ const emptyMeasures = (): Measures => ({
   reversedLinks: 0,
   jumps: 0,
   midLinkStops: 0,
+  overtakes: 0,
+  exchanges: [],
   errors: [],
   departureLags: [],
   arrivalLags: [],
 });
 
-function replayJourney(
-  model: Model,
-  readings: readonly JourneyReading[],
-  intervalMs: number,
-  jitterMs: number,
+/** One journey's replay: what the app holds of it, and what its mark has done. */
+type Track = {
+  readings: readonly JourneyReading[];
+  truth: Stand[];
+  firstAt: number;
+  settledUntil: number;
+  held: { stopEvent: StopEvent; stands: Stand[] };
+  nextReadAt: number;
+  clockOffset: number;
+  cursor: number;
+  seed: number;
+  previous: number | undefined;
+  standingSince: number | undefined;
+  leftAt: Map<number, number>;
+  reachedAt: Map<number, number>;
+};
+
+function createTrack(readings: readonly JourneyReading[]): Track {
+  const last = readings.at(-1)!;
+  const first = toStopEvent(readings[0]);
+  return {
+    readings,
+    truth: getStands(toStopEvent(last)),
+    firstAt: readings[0].feedAt * 1_000,
+    settledUntil: last.feedAt * 1_000 - SETTLED_MS,
+    held: { stopEvent: first, stands: getStands(first) },
+    nextReadAt: readings[0].feedAt * 1_000,
+    clockOffset: 0,
+    cursor: 0,
+    seed: readings.length,
+    previous: undefined,
+    standingSince: undefined,
+    leftAt: new Map(),
+    reachedAt: new Map(),
+  };
+}
+
+/** The app reads every `intervalMs`; each read takes the newest recorded reading by then. */
+function readTrack(track: Track, at: number, intervalMs: number, jitterMs: number) {
+  if (at < track.nextReadAt) return;
+  const { readings } = track;
+  while (track.cursor + 1 < readings.length && readings[track.cursor + 1].feedAt * 1_000 <= at)
+    track.cursor += 1;
+  const stopEvent = toStopEvent(readings[track.cursor]);
+  track.held = { stopEvent, stands: getStands(stopEvent) };
+  track.nextReadAt += intervalMs;
+  // A fixed sequence per journey, so every model sees the same clock.
+  track.seed = (track.seed * 1_103_515_245 + 12_345) % 2_147_483_648;
+  track.clockOffset = -(track.seed / 2_147_483_648) * jitterMs;
+}
+
+function measureTrack(
+  track: Track,
+  placement: DatedJourneyPlacement | null,
+  at: number,
   measures: Measures,
 ) {
-  const truthReading = readings.at(-1)!;
-  const truth = getStands(toStopEvent(truthReading));
-  const settledUntil = truthReading.feedAt * 1_000 - SETTLED_MS;
-  const firstAt = readings[0].feedAt * 1_000;
-  // The app reads every `intervalMs`; each read takes the newest recorded reading by then.
-  let held: { stopEvent: StopEvent; stands: Stand[] } | undefined;
-  let nextReadAt = firstAt;
-  let clockOffset = 0;
-  let seed = readings.length;
-  // A fixed sequence per journey, so every model sees the same clock.
-  const random = () => {
-    seed = (seed * 1_103_515_245 + 12_345) % 2_147_483_648;
-    return seed / 2_147_483_648;
-  };
-  let cursor = 0;
-  let previous: number | undefined;
-  let standingSince: number | undefined;
-  const leftAt = new Map<number, number>();
-  const reachedAt = new Map<number, number>();
-  for (let at = firstAt; at <= settledUntil; at += TICK_MS) {
-    if (at >= nextReadAt) {
-      while (cursor + 1 < readings.length && readings[cursor + 1].feedAt * 1_000 <= at) cursor += 1;
-      const stopEvent = toStopEvent(readings[cursor]);
-      held = { stopEvent, stands: getStands(stopEvent) };
-      nextReadAt += intervalMs;
-      clockOffset = -random() * jitterMs;
-    }
-    if (!held) continue;
-    const position = model.place(held.stopEvent, held.stands, at + clockOffset);
-    const truthPosition = getStandPosition(truth, at);
-    if (position === undefined || truthPosition === undefined) {
-      previous = undefined;
-      standingSince = undefined;
-      continue;
-    }
-    measures.markMs += TICK_MS;
-    measures.errors.push(Math.abs(position - truthPosition));
-    if (previous !== undefined) {
-      const step = position - previous;
-      if (step < -VISIBLE_LINKS) {
-        measures.reverses += 1;
-        measures.reversedLinks -= step;
-      }
-      if (step > JUMP_LINKS) measures.jumps += 1;
-      const isMidLink = position % 1 > 0.02 && position % 1 < 0.98;
-      if (Math.abs(step) < 1e-6 && isMidLink) {
-        standingSince ??= at - TICK_MS;
-        if (at - standingSince === MID_LINK_STOP_MS) measures.midLinkStops += 1;
-      } else standingSince = undefined;
-      for (let index = Math.ceil(previous); index <= Math.floor(position); index += 1) {
-        if (!reachedAt.has(index) && index > previous) reachedAt.set(index, at);
-      }
-      const leftIndex = Math.floor(previous);
-      if (previous - leftIndex < 1e-9 && position > previous + 1e-6 && !leftAt.has(leftIndex))
-        leftAt.set(leftIndex, at);
-    }
-    previous = position;
+  const { previous, truth, leftAt, reachedAt } = track;
+  const position = getPosition(track.held.stands, placement);
+  const truthPosition = getStandPosition(truth, at);
+  if (position === undefined || truthPosition === undefined) {
+    track.previous = undefined;
+    track.standingSince = undefined;
+    return;
   }
-  // Only passages the mark was seen making, against their settled times.
+  measures.markMs += TICK_MS;
+  measures.errors.push(Math.abs(position - truthPosition));
+  if (previous !== undefined && placement?.motion === "exchanged") {
+    measures.exchanges.push({
+      at,
+      line: track.readings[0].line,
+      key: track.readings[0].key,
+      link: `${placement.fromStopId}>${placement.toStopId}`,
+      from: previous,
+      to: position,
+    });
+    track.standingSince = undefined;
+  } else if (previous !== undefined) {
+    const step = position - previous;
+    if (step < -VISIBLE_LINKS) {
+      measures.reverses += 1;
+      measures.reversedLinks -= step;
+    }
+    if (step > JUMP_LINKS) measures.jumps += 1;
+    const isMidLink = position % 1 > 0.02 && position % 1 < 0.98;
+    if (Math.abs(step) < 1e-6 && isMidLink) {
+      track.standingSince ??= at - TICK_MS;
+      if (at - track.standingSince === MID_LINK_STOP_MS) measures.midLinkStops += 1;
+    } else track.standingSince = undefined;
+    for (let index = Math.ceil(previous); index <= Math.floor(position); index += 1) {
+      if (!reachedAt.has(index) && index > previous) reachedAt.set(index, at);
+    }
+    const leftIndex = Math.floor(previous);
+    if (previous - leftIndex < 1e-9 && position > previous + 1e-6 && !leftAt.has(leftIndex))
+      leftAt.set(leftIndex, at);
+  }
+  track.previous = position;
+}
+
+/** Only passages the mark was seen making, against their settled times. */
+function measurePassages({ truth, settledUntil, leftAt, reachedAt }: Track, measures: Measures) {
   for (const [index, at] of leftAt) {
     if (index > 0 && truth[index] && truth[index].departure <= settledUntil)
       measures.departureLags.push((at - truth[index].departure) / 1_000);
@@ -256,6 +321,60 @@ function replayJourney(
     if (truth[index] && index < truth.length - 1 && truth[index].arrival <= settledUntil)
       measures.arrivalLags.push((at - truth[index].arrival) / 1_000);
   }
+}
+
+const isBetweenStops = ({ progress }: DatedJourneyPlacement) => progress > 0.02 && progress < 0.98;
+
+/** Counts pairs that travelled past each other between one tick and the next, on one link. */
+function countOvertakes(
+  before: ReadonlyMap<Track, DatedJourneyPlacement>,
+  now: ReadonlyMap<Track, DatedJourneyPlacement>,
+): number {
+  let count = 0;
+  const shown = [...now].filter(([, placement]) => isBetweenStops(placement));
+  for (const [index, [track, a]] of shown.entries()) {
+    for (const [other, b] of shown.slice(index + 1)) {
+      const [aBefore, bBefore] = [before.get(track), before.get(other)];
+      if (!aBefore || !bBefore || a.motion !== "travelled" || b.motion !== "travelled") continue;
+      const isOneLink = [b, aBefore, bBefore].every(
+        ({ fromStopId, toStopId }) => fromStopId === a.fromStopId && toStopId === a.toStopId,
+      );
+      if (isOneLink && (aBefore.progress - bBefore.progress) * (a.progress - b.progress) < 0)
+        count += 1;
+    }
+  }
+  return count;
+}
+
+function replay(
+  model: Model,
+  journeys: Iterable<readonly JourneyReading[]>,
+  { intervalMs, jitterMs }: Options,
+): Measures {
+  const measures = emptyMeasures();
+  const tracks = [...journeys].map(createTrack);
+  const endsAt = Math.max(...tracks.map(({ settledUntil }) => settledUntil));
+  let before = new Map<Track, DatedJourneyPlacement>();
+  for (let at = Math.min(...tracks.map(({ firstAt }) => firstAt)); at <= endsAt; at += TICK_MS) {
+    const live = tracks.filter(({ firstAt, settledUntil }) => at >= firstAt && at <= settledUntil);
+    for (const track of live) readTrack(track, at, intervalMs, jitterMs);
+    // The app has one clock for every mark: the last one read.
+    const clockOffset = live.reduce((last, track) => Math.min(last, track.clockOffset), 0);
+    const placements = model.place(
+      live.map(({ held }) => held.stopEvent),
+      at + clockOffset,
+    );
+    const now = new Map<Track, DatedJourneyPlacement>();
+    for (const [index, track] of live.entries()) {
+      const placement = placements[index];
+      if (placement) now.set(track, placement);
+      measureTrack(track, placement, at, measures);
+    }
+    measures.overtakes += countOvertakes(before, now);
+    before = now;
+  }
+  for (const track of tracks) measurePassages(track, measures);
+  return measures;
 }
 
 const quantile = (values: readonly number[], q: number): number => {
@@ -280,20 +399,27 @@ async function main() {
   const { readings } = await loadJourneyReadings(options.path);
   const journeys = groupByJourney(readings);
   // Variants to compare go beside the app's model here.
-  const models = [createAppModel()];
-  const results = models.map((model) => {
-    const measures = emptyMeasures();
-    for (const journeyReadings of journeys.values())
-      replayJourney(model, journeyReadings, options.intervalMs, options.jitterMs, measures);
-    return { model, measures };
-  });
+  const models = [createAppModel(), createUnorderedModel()];
+  const results = models.map((model) => ({
+    model,
+    measures: replay(model, journeys.values(), options),
+  }));
 
   console.log(
     `# Vehicle motion replay: ${journeys.size} journeys, a reading every ${options.intervalMs / 1_000} s, clock jitter ${options.jitterMs / 1_000} s\n`,
   );
   console.log("## Smoothness, per mark-hour\n");
   table(
-    ["model", "mark-hours", "reverses", "reversed links", "jumps", "mid-link stops ≥5 s"],
+    [
+      "model",
+      "mark-hours",
+      "reverses",
+      "reversed links",
+      "jumps",
+      "mid-link stops ≥5 s",
+      "overtakes*",
+      "exchanged marks*",
+    ],
     results.map(({ model, measures: m }) => {
       const hours = m.markMs / 3_600_000;
       return [
@@ -303,9 +429,12 @@ async function main() {
         fmt(m.reversedLinks / hours, 2),
         fmt(m.jumps / hours, 1),
         fmt(m.midLinkStops / hours, 1),
+        m.overtakes,
+        m.exchanges.length,
       ];
     }),
   );
+  console.log("* in all, not per mark-hour\n");
   console.log("## Distance from hindsight, in links\n");
   table(
     ["model", "median", "p90", "p99"],
@@ -329,6 +458,13 @@ async function main() {
       fmt(quantile(m.arrivalLags, 0.9)),
     ]),
   );
+  if (options.listsExchanges) {
+    console.log("## Exchanges\n");
+    for (const { at, line, key, link, from, to } of results[0].measures.exchanges)
+      console.log(
+        `${new Date(at).toISOString()}  ${line.padStart(4)}  ${link}  ${fmt(from, 2)} → ${fmt(to, 2)}  ${key}`,
+      );
+  }
 }
 
 await main();

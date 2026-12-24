@@ -16,7 +16,7 @@ import {
 import { compareGermanNames } from "./text";
 import {
   createSoonestPassageComparator,
-  getDatedJourneyPlacement,
+  getDatedJourneyPlacements,
   type DatedJourneyMotions,
   type DatedJourneyPlacement,
   type DatedJourneyPlacementMotion,
@@ -363,15 +363,17 @@ function placeVehicles(
   feedNow: number,
 ): PlacedLineDiagramVehicle[] {
   const placed: PlacedLineDiagramVehicle[] = [];
-  for (const candidate of [...datedJourneyStopEvents].sort(
-    createSoonestPassageComparator(feedNow),
-  )) {
-    const placement = getDatedJourneyPlacement(
-      motions,
-      candidate,
-      feedNow,
-      turnarounds.standFromByDepartureKey.get(getDatedJourneyMarkKey(candidate)),
-    );
+  const candidates = [...datedJourneyStopEvents].sort(createSoonestPassageComparator(feedNow));
+  const placements = getDatedJourneyPlacements(
+    motions,
+    candidates.map((stopEvent) => ({
+      stopEvent,
+      standFrom: turnarounds.standFromByDepartureKey.get(getDatedJourneyMarkKey(stopEvent)),
+    })),
+    feedNow,
+  );
+  for (const [position, candidate] of candidates.entries()) {
+    const placement = placements[position];
     if (!placement) continue;
     const link = findPlacementRows(rowsByStopId, candidate.calls ?? [], placement);
     if (!link) continue;

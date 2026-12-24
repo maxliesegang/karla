@@ -43,13 +43,13 @@ const placementOnly = (placement: ReturnType<typeof getSmoothJourneyPlacement>) 
 test("leaves just after the published departure and reaches the next published arrival", () => {
   const journey = stopEvent("position-dwell", [call("a", 0), call("b", 2), call("c", 4)]);
 
-  // Away twenty seconds after the minute, then evenly to B.
-  const standing = getSmoothJourneyPlacement(motions, journey, start + 15_000);
+  // Away ten seconds after the minute, then evenly to B.
+  const standing = getSmoothJourneyPlacement(motions, journey, start + 9_000);
   assert.equal(standing?.progress, 0);
-  const departing = getSmoothJourneyPlacement(motions, journey, start + 30_000);
+  const departing = getSmoothJourneyPlacement(motions, journey, start + 21_000);
   assert.ok(departing && departing.progress > 0.09 && departing.progress < 0.11);
 
-  const running = getSmoothJourneyPlacement(motions, journey, start + 100_000);
+  const running = getSmoothJourneyPlacement(motions, journey, start + 98_000);
   assert.ok(running && running.progress > 0.79 && running.progress < 0.81);
   assert.equal(running?.trajectory?.arrivesAt, start + 2 * 60_000);
 });
@@ -76,7 +76,7 @@ test("traverses two genuinely timed calls at the same stop as separate platforms
     call("b", 4),
   ]);
 
-  const crossing = getSmoothJourneyPlacement(motions, journey, start + 70_000);
+  const crossing = getSmoothJourneyPlacement(motions, journey, start + 65_000);
   assert.equal(crossing?.fromStopId, "a");
   assert.equal(crossing?.toStopId, "a");
   assert.ok(crossing && crossing.progress > 0.49 && crossing.progress < 0.51);
@@ -372,8 +372,8 @@ test("carries the last stated deviation across the calls the feed does not monit
 
   assert.equal(placement?.fromStopId, "b");
   assert.equal(placement?.toStopId, "c");
-  // Ten seconds into a link left twenty seconds late.
-  assert.ok(placement && placement.progress > 0.09 && placement.progress < 0.11);
+  // Twenty seconds into a link left ten seconds late.
+  assert.ok(placement && placement.progress > 0.17 && placement.progress < 0.19);
 });
 
 test("keeps the two ends of a call apart: a late arrival is not a late departure", () => {
@@ -387,7 +387,7 @@ test("keeps the two ends of a call apart: a late arrival is not a late departure
   const running = getSmoothJourneyPlacement(motions, journey, start + 6 * 60_000);
   assert.equal(running?.fromStopId, "a");
   assert.equal(running?.toStopId, "b");
-  assert.ok(running && running.progress > 0.34 && running.progress < 0.37);
+  assert.ok(running && running.progress > 0.37 && running.progress < 0.39);
 
   // Standing at B, then away on the published minute.
   const standing = getSmoothJourneyPlacement(motions, journey, start + 9.5 * 60_000);
@@ -464,7 +464,7 @@ test("a waiting mark stays at its terminus while the sequence around it is re-ti
   // It leaves on its own departure.
   const leaving = getSmoothJourneyPlacement(motions, reading(0), start + 60_000);
   assert.equal(leaving?.phase, "running");
-  assert.ok(leaving && leaving.progress > 0.13 && leaving.progress < 0.15);
+  assert.ok(leaving && leaving.progress > 0.16 && leaving.progress < 0.18);
 });
 
 test("draws no waiting mark for a journey the feed is not watching", () => {

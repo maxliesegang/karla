@@ -1,17 +1,23 @@
 import {
   PLAN_STEP_MS,
   getDatedJourneyTrajectoryProgress,
+  type DatedJourneyPlacementMotion,
   type DatedJourneySegmentTrajectory,
 } from "./vehicle-positioning";
 
 /**
  * One trajectory as Web Animation keyframes: the plan's samples (`vehicle-positioning.ts`) and each
  * boundary the drawing cares about. A revised plan starts from the painted value, correcting over a
- * few seconds.
+ * few seconds; an exchange with another vehicle, over one.
  */
 
 /** A revised prediction meets the painted marker over this short visual correction. */
 export const TRAJECTORY_CORRECTION_MS = 3_000;
+/** Two marks changing places cross quickly, to read as a correction rather than as overtaking. */
+const EXCHANGE_CORRECTION_MS = 1_000;
+
+export const getCorrectionMs = (motion: DatedJourneyPlacementMotion): number =>
+  motion === "exchanged" ? EXCHANGE_CORRECTION_MS : TRAJECTORY_CORRECTION_MS;
 
 /** The property a mark's position is stated in: its transform, or a stroke's dash offset. */
 export type TrajectoryAnimationProperty = "transform" | "strokeDashoffset";
@@ -40,6 +46,8 @@ export type TrajectoryKeyframeOptions = {
   boundaryProgresses?: readonly number[];
   /** The painted value, which a replan starts from. */
   paintedValue?: string;
+  /** How long the painted value takes to meet the trajectory. */
+  correctionMs?: number;
 };
 
 /** Keyframes from `animationStartsAt` to the next stop: distinct, in order, offsets ending at 1. */
@@ -49,6 +57,7 @@ export function getTrajectoryKeyframes({
   getValue,
   boundaryProgresses = [],
   paintedValue,
+  correctionMs = TRAJECTORY_CORRECTION_MS,
 }: TrajectoryKeyframeOptions): TrajectoryKeyframe[] {
   const duration = trajectory.arrivesAt - animationStartsAt;
   if (duration <= 0) return [];
@@ -68,7 +77,7 @@ export function getTrajectoryKeyframes({
     return (before + after) / 2;
   };
   const correctionEndsAt = paintedValue
-    ? Math.min(trajectory.arrivesAt, animationStartsAt + TRAJECTORY_CORRECTION_MS)
+    ? Math.min(trajectory.arrivesAt, animationStartsAt + correctionMs)
     : animationStartsAt;
   const sampleTimes = trajectory.progresses.map(
     (_, index) => trajectory.startsAt + index * PLAN_STEP_MS,
