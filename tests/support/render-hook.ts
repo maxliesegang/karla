@@ -2,6 +2,7 @@
  * A minimal `renderHook` on happy-dom for the node runner. Importing it registers happy-dom's
  * globals for the file; each test file runs in its own process.
  */
+import { afterEach } from "node:test";
 import { GlobalRegistrator } from "@happy-dom/global-registrator";
 
 GlobalRegistrator.register();
@@ -9,6 +10,14 @@ GlobalRegistrator.register();
 
 const { act, createElement } = await import("react");
 const { createRoot } = await import("react-dom/client");
+
+const mountedRoots = new Set<ReturnType<typeof createRoot>>();
+
+/** A failed test never reaches its own unmount, and a hook left polling keeps the run from ending. */
+afterEach(async () => {
+  for (const root of mountedRoots) await act(async () => root.unmount());
+  mountedRoots.clear();
+});
 
 export type RenderedHook<Props, Result> = {
   readonly current: Result;
@@ -26,13 +35,17 @@ export async function renderHook<Props, Result>(
     return null;
   };
   const root = createRoot(document.createElement("div"));
+  mountedRoots.add(root);
   await act(async () => root.render(createElement(Probe, { hookProps: initialProps })));
   return {
     get current() {
       return current;
     },
     rerender: (props) => act(async () => root.render(createElement(Probe, { hookProps: props }))),
-    unmount: () => act(async () => root.unmount()),
+    unmount: () => {
+      mountedRoots.delete(root);
+      return act(async () => root.unmount());
+    },
   };
 }
 

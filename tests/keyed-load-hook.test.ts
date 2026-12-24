@@ -1,16 +1,28 @@
 import assert from "node:assert/strict";
-import test from "node:test";
+import test, { afterEach, beforeEach, mock } from "node:test";
 import { renderHook } from "./support/render-hook.ts";
 import { useKeyedLoad, type KeyedLoadOptions } from "../src/hooks/keyed-load.ts";
 
 const { act } = await import("react");
 
-/** Real time, because the hook schedules on happy-dom's timers; the cadence is kept short. */
 const REFRESH_MS = 20;
-const wait = (ms: number) => act(() => new Promise<void>((resolve) => setTimeout(resolve, ms)));
+const TICK_MS = 5;
+
+/** Passes mocked time in ticks, so each load settles and schedules the next before time moves on. */
+const wait = async (ms: number) => {
+  await act(async () => mock.timers.tick(0));
+  for (let passed = 0; passed < ms; passed += TICK_MS)
+    await act(async () => mock.timers.tick(TICK_MS));
+};
 
 const setVisibility = (state: "visible" | "hidden") =>
   Object.defineProperty(document, "visibilityState", { value: state, configurable: true });
+
+beforeEach(() => mock.timers.enable({ apis: ["setTimeout", "Date"], now: 0 }));
+afterEach(() => {
+  mock.timers.reset();
+  setVisibility("visible");
+});
 
 type Props = {
   key: string | null;
@@ -71,12 +83,11 @@ test("refreshes on its cadence, and stops when unmounted", async () => {
   const { calls, load } = countingLoad();
   const loaded = await render({ key: "a", load, options: { refreshMs: REFRESH_MS } });
   await wait(REFRESH_MS * 5);
-  const whileMounted = calls.length;
-  assert.ok(whileMounted >= 3, `expected several refreshes, got ${whileMounted}`);
+  assert.equal(calls.length, 6);
 
   await loaded.unmount();
   await wait(REFRESH_MS * 3);
-  assert.equal(calls.length, whileMounted);
+  assert.equal(calls.length, 6);
 });
 
 test("a hidden page stops polling, and coming back reads at once", async () => {
@@ -89,7 +100,7 @@ test("a hidden page stops polling, and coming back reads at once", async () => {
 
   setVisibility("visible");
   await act(async () => window.dispatchEvent(new Event("visibilitychange")));
-  await wait(5);
+  await wait(0);
   assert.equal(calls.length, 2);
   await loaded.unmount();
 });
@@ -103,17 +114,14 @@ test("failures back off, and a success restores the cadence", async () => {
     return "ok";
   };
   const loaded = await render({ key: "a", load, options: { refreshMs: REFRESH_MS } });
-  // Without backoff this is about ten reads; doubling from 40 ms allows three or four.
   await wait(REFRESH_MS * 10);
-  const failed = calls.length;
-  assert.ok(failed <= 4, `expected backoff, got ${failed} reads`);
+  assert.deepEqual(calls, [0, 20, 80]);
   assert.equal(loaded.current, undefined);
 
   failing = false;
-  await wait(REFRESH_MS * 20);
+  await wait(REFRESH_MS * 5);
   assert.equal(loaded.current, "ok");
-  const recovered = calls.slice(-3);
-  assert.ok(recovered[2] - recovered[1] < REFRESH_MS * 3, "the cadence returns after a success");
+  assert.deepEqual(calls.slice(3), [260, 280, 300]);
   await loaded.unmount();
 });
 
@@ -134,7 +142,7 @@ test("a resolved failure counts as a failure", async () => {
   await wait(REFRESH_MS * 10);
   // The answer is still shown; only the cadence slows.
   assert.equal(loaded.current, "unavailable");
-  assert.ok(calls.length <= 4, `expected backoff, got ${calls.length} reads`);
+  assert.deepEqual(calls, [0, 40, 120]);
   await loaded.unmount();
 });
 
@@ -167,7 +175,7 @@ test("a new load under the same key is used from the next refresh, without resta
   assert.equal(second.calls.length, 0);
   await wait(REFRESH_MS * 2);
   assert.equal(first.calls.length, 1);
-  assert.ok(second.calls.length >= 1);
+  assert.equal(second.calls.length, 2);
   await loaded.unmount();
 });
 
@@ -196,8 +204,7 @@ test("only the first read after the reload nonce moves is a reload", async () =>
     options: { refreshMs: REFRESH_MS, reloadNonce: 0 },
   });
   await loaded.rerender({ key: "a", load, options: { refreshMs: REFRESH_MS, reloadNonce: 1 } });
-  await wait(REFRESH_MS * 1.5);
+  await wait(REFRESH_MS * 2);
   await loaded.unmount();
-  assert.deepEqual(reloads.slice(0, 2), [false, true]);
-  assert.ok(reloads.length > 2 && reloads.slice(2).every((isReload) => !isReload));
+  assert.deepEqual(reloads, [false, true, false, false]);
 });
