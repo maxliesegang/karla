@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from "react";
+import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { CSSProperties, ReactNode, Ref } from "react";
 import { getStopEventLineSign } from "../data/line-signs";
 import type {
@@ -54,7 +54,7 @@ import {
   type JoinedDatedJourneyPortionPair,
 } from "../lib/joined-dated-journey-portions";
 import type { StopCorridorPatterns } from "../lib/stop-corridor-patterns";
-import { getStopServiceCorridorLineGroups } from "../lib/stop-corridors";
+import { getStopServiceCorridorLineGroups, withSelectedLinesFirst } from "../lib/stop-corridors";
 import { StopEventBoardLineOrder } from "./StopEventBoardLineOrder";
 import { isSameDatedJourney } from "../lib/journeys";
 import { FEED_UNREADABLE_TEXT } from "./feed-copy";
@@ -458,9 +458,19 @@ export function StopEventBoardPanel({
   // The board's own rows, related by observed corridors; no second request.
   const lineGroups = useMemo(
     () =>
-      isGroupedByLine ? getStopServiceCorridorLineGroups(visibleStopEvents, corridorPatterns) : [],
-    [corridorPatterns, isGroupedByLine, visibleStopEvents],
+      isGroupedByLine
+        ? withSelectedLinesFirst(
+            getStopServiceCorridorLineGroups(visibleStopEvents, corridorPatterns),
+            lineSelection,
+          )
+        : [],
+    [corridorPatterns, isGroupedByLine, lineSelection, visibleStopEvents],
   );
+  // A newly chosen line moves to the top, so the list follows it; stacked, the route scrolls.
+  const leadingLineId = isGroupedByLine && !isStacked ? lineSelection?.lineId : undefined;
+  useLayoutEffect(() => {
+    if (leadingLineId && stopEventListRef.current) stopEventListRef.current.scrollTop = 0;
+  }, [leadingLineId]);
   const staleLabel = getStaleBoardLabel(stopEventBoard, feedNow);
   const joinedPortionPairs = useMemo(
     () => getJoinedDatedJourneyPortionPairs(completedLineStopEvents),

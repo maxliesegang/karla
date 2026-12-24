@@ -2,7 +2,11 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import type { StopEvent, Call } from "../src/data/transit-types.ts";
 import { updateStopCorridorPatterns } from "../src/lib/stop-corridor-patterns.ts";
-import { getStopServiceCorridorLineGroups } from "../src/lib/stop-corridors.ts";
+import { createLineSelection } from "../src/lib/line-bundles.ts";
+import {
+  getStopServiceCorridorLineGroups,
+  withSelectedLinesFirst,
+} from "../src/lib/stop-corridors.ts";
 import { getShownCorridorPlaces } from "../src/lib/stop-corridor-way.ts";
 import { createStopEvent } from "./support/fixtures.ts";
 
@@ -1296,6 +1300,23 @@ test("an end in the home municipality is named by its headsign, observed or not"
   );
   const unread = groupsAt("durlach-bahnhof", [inbound])[0].corridors[0];
   assert.equal(unread.directionLabel, "Albtalbahnhof");
+});
+
+test("the lines in view lead the board, and the rest keep their order", () => {
+  const groups = groupsAt(
+    "europaplatz",
+    ["1", "2", "S1", "S11"].map((lineId) =>
+      stopEvent({ id: lineId, lineId, destinationText: "Durlach" }),
+    ),
+  );
+  const idsFor = (...lineIds: string[]) =>
+    withSelectedLinesFirst(groups, createLineSelection(lineIds[0], lineIds.slice(1))).map(
+      ({ id }) => id,
+    );
+  assert.deepEqual(idsFor("S1"), ["S1", "1", "2", "S11"]);
+  assert.deepEqual(idsFor("S11", "S1"), ["S11", "S1", "1", "2"]);
+  assert.deepEqual(idsFor("4"), ["1", "2", "S1", "S11"]);
+  assert.equal(withSelectedLinesFirst(groups, undefined), groups);
 });
 
 test("a row draws the nearest and the farthest end, not the ends between", () => {

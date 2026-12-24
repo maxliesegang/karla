@@ -1,7 +1,8 @@
 import type { StopEvent, TransitLine, Call } from "../data/transit-types";
 import { createStopEventLineSign } from "../data/line-signs";
 import { compareLines, isNetworkLineIdentity } from "./network-lines";
-import { getLineIdentity } from "./line-identity";
+import { getLineIdentity, isRowOfLine } from "./line-identity";
+import { getLineSelectionIds, getSelectedLineIdentity, type LineSelection } from "./line-bundles";
 import { findStopCorridorPattern, type StopCorridorPatterns } from "./stop-corridor-patterns";
 import {
   getCallDirectionLabel,
@@ -267,4 +268,18 @@ export function getStopServiceCorridorLineGroups(
       };
     })
     .sort((first, second) => compareLines(first.line, second.line));
+}
+
+/** The lines in view first, in the address's order; the rest keep theirs. */
+export function withSelectedLinesFirst(
+  groups: readonly StopServiceCorridorLineGroup[],
+  selection: LineSelection | undefined,
+): readonly StopServiceCorridorLineGroup[] {
+  if (!selection) return groups;
+  const selected = getLineSelectionIds(selection).flatMap((lineId) =>
+    groups.filter(({ corridors }) =>
+      isRowOfLine(corridors[0].stopEvents[0], lineId, getSelectedLineIdentity(selection, lineId)),
+    ),
+  );
+  return [...new Set([...selected, ...groups])];
 }
