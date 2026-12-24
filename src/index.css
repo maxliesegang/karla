@@ -814,6 +814,15 @@ button.brand:active .brand-mark,
   .departure-board-panel {
     --panel-enter-x: -18px;
   }
+  /* Both lists scroll to the card's edge; the space after the last row scrolls with them. */
+  .app-shell:not(.station-board-mode) .departure-board-panel,
+  .app-shell:not(.station-board-mode) .primary-panel:has(.line-diagram) {
+    padding-bottom: 0;
+  }
+  .departure-board-list,
+  .line-diagram-stops {
+    padding-bottom: var(--pad);
+  }
 }
 
 .panel-heading {
@@ -2808,12 +2817,19 @@ button.brand:active .brand-mark,
 .departure-board-place-bar {
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
   gap: 6px;
-  padding: 8px var(--row-inset) 0;
+  padding-top: 8px;
+}
+.departure-board-place-bar > span {
+  margin-right: 2px;
+  color: var(--ink-soft);
+  font-size: 12px;
+  font-weight: 650;
 }
 .departure-board-place-bar button {
   padding: 5px 10px;
-  border: 1px solid var(--rule);
+  border: 1px solid var(--line-strong);
   border-radius: 999px;
   background: transparent;
   color: var(--ink-soft);
@@ -3150,7 +3166,7 @@ button.brand:active .brand-mark,
    is which way to walk first, and a rider reads them in that order. */
 .departure-board-corridor-place {
   padding: 1px 5px;
-  border: 1px solid var(--rule);
+  border: 1px solid var(--line-strong);
   color: var(--ink-soft);
   font-weight: 700;
 }
@@ -3330,7 +3346,6 @@ button.brand:active .brand-mark,
   font-size: 11px;
 }
 .corridor-departure-countdown strong.due {
-  color: var(--accent-ink);
   font-size: 15px;
 }
 .corridor-departure.lead .corridor-departure-countdown strong.due {
@@ -3597,8 +3612,7 @@ button.brand:active .brand-mark,
 }
 .departure-meta b {
   margin-left: 4px;
-  color: var(--ink);
-  font-weight: 650;
+  font-weight: 600;
 }
 .departure-next-service {
   flex: 0 0 100%;
@@ -3653,14 +3667,22 @@ button.brand:active .brand-mark,
   justify-content: flex-end;
   gap: 4px;
 }
+/* Beside both text lines, so a row keeps its height when the minutes give way to `jetzt`. */
+.departure > .departure-countdown {
+  grid-row: 1 / 3;
+  align-self: center;
+}
+.departure > .departure-meta {
+  grid-column: 2;
+}
 .departure-countdown strong {
   font-size: clamp(28px, 2.2vw, 34px);
   line-height: 1;
   letter-spacing: -0.05em;
 }
+/* In ink like the minutes: red stays with disruptions and the current choice. */
 .departure-countdown strong.due {
   font-size: clamp(20px, 1.7vw, 26px);
-  color: var(--accent-ink);
 }
 .departure-countdown small {
   color: var(--ink-soft);
@@ -5893,9 +5915,6 @@ button.line-diagram-bundle-option:focus-visible {
   font-size: min(calc(var(--row-unit) * 0.18), 2vw);
   font-weight: 700;
 }
-.station-board-countdown-due strong {
-  color: var(--accent-ink);
-}
 /* Read at ten metres, a struck-through dash reads as a broken screen. The column says the word. */
 .station-board-countdown-cancelled strong {
   font-size: min(calc(var(--row-unit) * 0.26), 4.2vw);
@@ -6468,14 +6487,14 @@ button.line-diagram-bundle-option:focus-visible {
   .departure-board-heading-actions {
     gap: 6px;
   }
-  .departure-board-order-control button,
-  .departure-board-save {
+  .app-shell:not(.station-board-mode) .departure-board-order-control button,
+  .app-shell:not(.station-board-mode) .departure-board-save {
     min-height: 44px;
     padding-inline: 14px;
   }
   .departure {
     gap: 5px 10px;
-    padding: 13px 2px;
+    padding-block: 13px;
   }
   .departure .departure-destination {
     font-size: 17px;

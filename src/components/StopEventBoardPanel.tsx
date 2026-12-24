@@ -89,7 +89,7 @@ type StopEventBoardPanelProps = {
   part: StopPlacePart | undefined;
   /** Reads the board at a part, or at the whole place. */
   onChoosePart: (partId: string | undefined) => void;
-  /** A stacked layout caps the list; a panel of its own shows and scrolls the whole board. */
+  /** A stacked layout caps the time and bay orders; a panel of its own shows and scrolls the whole board. */
   isStacked?: boolean;
   /** How many readings have answered, failures included; the pull to refresh settles on this. */
   boardReadingCount?: number;
@@ -347,6 +347,7 @@ function BoardingPlaceBar({
 }) {
   return (
     <div className="departure-board-place-bar" role="group" aria-label="Zu einem Bereich springen">
+      <span aria-hidden="true">Springen zu</span>
       {places.map((place) => {
         const label = getBoardingPlaceLabel(place);
         const isActive = place.id === activePlaceId;
@@ -436,12 +437,14 @@ export function StopEventBoardPanel({
   // The rider's setting for where a stacked board stops.
   const { stackedDepartureLimit, isShowingLastMinuteSeconds } = useStoredPreference(appSettings);
   const countdownOptions = { isShowingLastMinuteSeconds };
+  // The line order is never capped: a cap by time would drop whole directions.
+  const isCapped = isStacked && !isGroupedByLine;
   const visibleStopEvents = useMemo(
-    () => (!isStacked || isExpanded ? stopEvents : stopEvents.slice(0, stackedDepartureLimit)),
-    [stopEvents, isExpanded, isStacked, stackedDepartureLimit],
+    () => (!isCapped || isExpanded ? stopEvents : stopEvents.slice(0, stackedDepartureLimit)),
+    [stopEvents, isExpanded, isCapped, stackedDepartureLimit],
   );
-  const collapsedCount = isStacked ? Math.max(0, stopEvents.length - stackedDepartureLimit) : 0;
-  // Groups only the departures shown, so the cap does not change with the order.
+  const collapsedCount = isCapped ? Math.max(0, stopEvents.length - stackedDepartureLimit) : 0;
+  // Groups only the departures shown, so the cap is the same in time and bay order.
   const boardingPlaceGroups = useMemo(
     () => (isGroupedByBay ? groupStopEventsByBoardingPlace(visibleStopEvents, boardingPlaces) : []),
     [boardingPlaces, isGroupedByBay, visibleStopEvents],
