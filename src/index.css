@@ -5002,6 +5002,31 @@ button.line-diagram-bundle-option:focus-visible {
 }
 
 /* ---------- Stop view ---------- */
+/* Lower right, where it covers the fewest stop names of the diagram. */
+.board-jump {
+  position: fixed;
+  z-index: 15;
+  right: calc(16px + env(safe-area-inset-right));
+  bottom: calc(16px + env(safe-area-inset-bottom));
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 18px;
+  border: 0;
+  border-radius: 22px;
+  background: var(--shell-accent);
+  color: var(--shell-ink);
+  box-shadow: 0 4px 16px #10201f40;
+  font-size: 14px;
+  font-weight: 700;
+  cursor: pointer;
+  animation: board-heading-enter 0.2s ease-out;
+}
+.board-jump:active {
+  background: color-mix(in srgb, var(--shell-accent) 86%, var(--ink));
+}
+
 /* The badge opens the line; the arrow says so. */
 .stop-line-group-heading {
   min-height: 44px;

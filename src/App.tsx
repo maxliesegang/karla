@@ -1,5 +1,6 @@
 import { lazy, Suspense, useMemo, useRef, useState } from "react";
 import { DataProvenanceFooter } from "./components/DataProvenanceFooter";
+import { BoardJumpButton } from "./components/BoardJumpButton";
 import { StopEventBoardPanel } from "./components/StopEventBoardPanel";
 import { chooseStopPlacePart, getStopPlaceParts } from "./lib/stop-place-parts";
 import { StationBoardView } from "./components/StationBoardView";
@@ -495,6 +496,9 @@ export default function App() {
           </>
         )}
       </div>
+      {isNarrowViewport && layout.isLineInView && layout.hasStopEventBoard && (
+        <BoardJumpButton boardRef={stopEventPanelRef} boardKey={layout.boardKey} />
+      )}
       <DataProvenanceFooter
         /* Home, settings and saved stops read nothing, so the footer names the source alone. */
         {...(activeView === "home" || activeView === "settings" || activeView === "saved"
