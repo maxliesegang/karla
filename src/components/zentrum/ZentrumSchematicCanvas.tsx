@@ -33,13 +33,16 @@ import type { ZentrumPlanOptions } from "../../lib/zentrum-plan-options";
 import type { ZentrumSchematicOverlay } from "../../lib/zentrum-schematic-overlays";
 import type { ZentrumStopTravelTag } from "../../lib/zentrum-stop-view";
 import type { ZentrumLineSignReader } from "./line-sign";
-import {
-  getZentrumVehiclePlaceLabel,
-  isZentrumVehicleAtStop,
-} from "../../lib/zentrum-presentation";
+import { getZentrumVehiclePlaceLabel } from "../../lib/zentrum-presentation";
 import { isMonitoredDatedJourney } from "../../lib/calls";
 import { getVehiclePositionSourceLabel } from "../../lib/vehicle-position-presentation";
 import {
+  findZentrumFacingVehicleIds,
+  getZentrumTagPlace,
+  getZentrumVehicleCover,
+} from "../../lib/zentrum-stop-stand";
+import {
+  ZentrumSchematicCapsuleLayer,
   ZentrumSchematicDrawing,
   getZentrumLitStretchKey,
   getZentrumLitStretchOffset,
@@ -59,12 +62,11 @@ const getMarkerKey = (vehicle: ZentrumSchematicVehicle): string => vehicle.marke
 const getLinkKey = (vehicle: ZentrumSchematicVehicle): string =>
   getZentrumVehicleLinkKey(vehicle.from.id, vehicle.to.id, vehicle.path);
 
-/** Keyframes at the mark path's points, so the mark turns the bend the stroke draws. */
-const getBendProgresses = (mark: ZentrumVehicleMark): readonly number[] =>
-  mark.markPath.steps.slice(1, -1);
+/** The key of an arrow drawn apart from its button. */
+const getArrowKey = (markerKey: string): string => `arrow:${markerKey}`;
 
-/** A lit stretch grows along the ride itself. */
-const getStretchBendProgresses = (mark: ZentrumVehicleMark): readonly number[] =>
+/** Keyframes at the path's points, so a mark turns the bend the stroke draws. */
+const getBendProgresses = (mark: ZentrumVehicleMark): readonly number[] =>
   mark.path.steps.slice(1, -1);
 
 /**
@@ -120,6 +122,10 @@ export function ZentrumSchematicCanvas({
   planWidth: number | undefined;
 }) {
   const { edges, stopMarks, trackWidth } = schematic;
+  const facingVehicleIds = useMemo(
+    () => findZentrumFacingVehicleIds(vehicles, trackWidth),
+    [vehicles, trackWidth],
+  );
   // Here, not with the drawing: a printed travel time makes every name taller.
   const hasTimes: ZentrumNameTime =
     stopMinutesByNodeId === undefined
@@ -187,9 +193,10 @@ export function ZentrumSchematicCanvas({
   }));
   useVehicleTrajectoryAnimations({
     container: canvasRef,
-    marks: vehicleMarks,
+    // An arrow drawn under the capsules rides with its button above them.
+    marks: vehicleMarks.flatMap((mark) => [mark, { ...mark, key: getArrowKey(mark.key) }]),
     geometrySignature,
-    getValue: (mark, progress) => getZentrumVehicleTransform(mark.markPath, progress),
+    getValue: (mark, progress) => getZentrumVehicleTransform(mark.path, progress),
     getBoundaryProgresses: getBendProgresses,
   });
   // Two discovery scans, so a journey one scan misses does not enter again.
@@ -237,8 +244,20 @@ export function ZentrumSchematicCanvas({
     geometrySignature,
     property: "strokeDashoffset",
     getValue: (mark, progress) => getZentrumLitStretchOffset(progress, mark.end),
-    getBoundaryProgresses: getStretchBendProgresses,
+    getBoundaryProgresses: getBendProgresses,
   });
+
+  const getDimming = (vehicle: ZentrumSchematicVehicle): ZentrumVehicleDimming =>
+    getVehicleDimming(
+      vehicle,
+      vehicleMinutesById?.get(vehicle.id),
+      vehicleMinutesById,
+      highlightedLineIds,
+      departedVehicleIds,
+    );
+
+  const getNearestLabelSide = ({ from, to, progress }: ZentrumSchematicVehicle) =>
+    labelsByNodeId.get(progress < 0.5 ? from.id : to.id)?.side;
 
   return (
     <div className="zentrum-schematic-scroll" ref={scrollRef}>
@@ -249,6 +268,7 @@ export function ZentrumSchematicCanvas({
           {
             aspectRatio: `${ZENTRUM_SCHEMATIC_VIEWBOX.width} / ${ZENTRUM_SCHEMATIC_VIEWBOX.height}`,
             width: planWidth === undefined ? `${zoom * 100}%` : `${planWidth}px`,
+            "--zentrum-lane": toZentrumCanvasDatedJourney(trackWidth),
             "--zentrum-vehicle-length": toZentrumCanvasDatedJourney(
               trackWidth * ZENTRUM_VEHICLE_MARK_LANES,
             ),
@@ -259,7 +279,6 @@ export function ZentrumSchematicCanvas({
           drawnLinePaths={drawnLinePaths}
           stopMarks={stopMarks}
           highlightedLineIds={highlightedLineIds}
-          selectedStopId={selectedStopId}
           overlay={overlay}
           unlitLineStyle={unlitLineStyle}
           trackWidth={schematic.trackWidth}
@@ -279,31 +298,43 @@ export function ZentrumSchematicCanvas({
           onSelectStop={onSelectStop}
         />
 
-        {vehicles.map((vehicle) => {
-          const minutes = vehicleMinutesById?.get(vehicle.id);
-          return (
-            <ZentrumSchematicVehicleMark
-              key={getMarkerKey(vehicle)}
-              vehicle={vehicle}
-              readingNow={readingNow}
-              getSign={getSign}
-              minutes={minutes}
-              isSelected={selectedVehicleId === vehicle.id}
-              dimming={getVehicleDimming(
-                vehicle,
-                minutes,
-                vehicleMinutesById,
-                highlightedLineIds,
-                departedVehicleIds,
-              )}
-              onSelect={onSelectVehicle}
-            />
-          );
-        })}
+        {vehicles.map((vehicle) => (
+          <ZentrumVehicleArrowBehind
+            key={getMarkerKey(vehicle)}
+            vehicle={vehicle}
+            getSign={getSign}
+            cover={getZentrumVehicleCover(vehicle, selectedStopId)}
+            isFacing={facingVehicleIds.has(vehicle.id)}
+            isSelected={selectedVehicleId === vehicle.id}
+            dimming={getDimming(vehicle)}
+          />
+        ))}
+        <ZentrumSchematicCapsuleLayer
+          stopMarks={stopMarks}
+          selectedStopId={selectedStopId}
+          trackWidth={trackWidth}
+        />
+        {vehicles.map((vehicle) => (
+          <ZentrumSchematicVehicleMark
+            key={getMarkerKey(vehicle)}
+            vehicle={vehicle}
+            readingNow={readingNow}
+            getSign={getSign}
+            minutes={vehicleMinutesById?.get(vehicle.id)}
+            isSelected={selectedVehicleId === vehicle.id}
+            dimming={getDimming(vehicle)}
+            cover={getZentrumVehicleCover(vehicle, selectedStopId)}
+            labelSide={getNearestLabelSide(vehicle)}
+            isFacing={facingVehicleIds.has(vehicle.id)}
+            onSelect={onSelectVehicle}
+          />
+        ))}
       </div>
     </div>
   );
 }
+
+type ZentrumVehicleCover = ReturnType<typeof getZentrumVehicleCover>;
 
 type ZentrumVehicleDimming = "dimmed" | "departed" | undefined;
 
@@ -320,6 +351,60 @@ const getVehicleDimming = (
   return vehicleMinutesById !== undefined && minutes === undefined ? "dimmed" : undefined;
 };
 
+/** One transform in container units for paint and keyframes, so handovers are seamless. */
+const getVehicleStyle = (vehicle: ZentrumSchematicVehicle, getSign: ZentrumLineSignReader) => {
+  const sign = getSign(vehicle.lineId);
+  return {
+    transform: getZentrumVehicleTransform(vehicle.path, vehicle.progress),
+    "--zentrum-line-color": sign.signColor,
+    "--zentrum-vehicle-ink": sign.signInk,
+    "--zentrum-line-tone": sign.textTone,
+    "--zentrum-vehicle-angle": `${vehicle.angle}deg`,
+  } as CSSProperties;
+};
+
+/**
+ * A tram's arrow under the capsules. On a capsule nose and tail move apart by its width, so as much
+ * shows as on the way; with a tram facing it, only the nose does.
+ */
+function ZentrumVehicleArrowBehind({
+  vehicle,
+  getSign,
+  cover,
+  isFacing,
+  isSelected,
+  dimming,
+}: {
+  vehicle: ZentrumSchematicVehicle;
+  getSign: ZentrumLineSignReader;
+  cover: ZentrumVehicleCover;
+  isFacing: boolean;
+  isSelected: boolean;
+  dimming: ZentrumVehicleDimming;
+}) {
+  return (
+    <div
+      className="zentrum-schematic-vehicle-arrow"
+      aria-hidden="true"
+      data-marker-key={getArrowKey(getMarkerKey(vehicle))}
+      data-enters-with={getMarkerKey(vehicle)}
+      data-cover={cover}
+      data-facing={isFacing ? "true" : undefined}
+      data-selected={isSelected}
+      data-dimmed={dimming === "dimmed" ? "true" : undefined}
+      data-departed={dimming === "departed" ? "true" : undefined}
+      data-unmonitored={isMonitoredDatedJourney(vehicle.stopEvent) ? undefined : "true"}
+      style={getVehicleStyle(vehicle, getSign)}
+    >
+      <svg viewBox="0 0 36 36">
+        {/* Open where they meet, and long enough to overlap when apart. */}
+        <path data-part="tail" d="M21 11.25H9A6.75 6.75 0 0 0 9 24.75H21" />
+        <path data-part="nose" d="M9 11.25H21L34.5 18L21 24.75H9" />
+      </svg>
+    </div>
+  );
+}
+
 /** One tram on the plan, with the countdown the opened stop reads for it. */
 function ZentrumSchematicVehicleMark({
   vehicle,
@@ -328,6 +413,9 @@ function ZentrumSchematicVehicleMark({
   minutes,
   isSelected,
   dimming,
+  cover,
+  labelSide,
+  isFacing,
   onSelect,
 }: {
   vehicle: ZentrumSchematicVehicle;
@@ -337,9 +425,13 @@ function ZentrumSchematicVehicleMark({
   minutes?: number;
   isSelected: boolean;
   dimming: ZentrumVehicleDimming;
+  cover: ZentrumVehicleCover;
+  /** Where the nearest stop's name stands. */
+  labelSide?: ZentrumSchematicLabel["side"];
+  /** Another tram stands on its lane, facing it. */
+  isFacing: boolean;
   onSelect: (vehicleId: string) => void;
 }) {
-  const sign = getSign(vehicle.lineId);
   const countdown = minutes === undefined ? undefined : minutes <= 0 ? "jetzt" : `${minutes} min`;
   const place = getZentrumVehiclePlaceLabel(vehicle);
   const source = getVehiclePositionSourceLabel(
@@ -348,39 +440,33 @@ function ZentrumSchematicVehicleMark({
     getZentrumSchematicStopId(vehicle.from.id),
     getZentrumSchematicStopId(vehicle.to.id),
   );
-  // One transform in container units for paint and keyframes, so handovers are seamless.
-  const style = {
-    transform: getZentrumVehicleTransform(vehicle.markPath, vehicle.progress),
-    "--zentrum-line-color": sign.signColor,
-    "--zentrum-vehicle-ink": sign.signInk,
-    "--zentrum-line-tone": sign.textTone,
-    "--zentrum-vehicle-angle": `${vehicle.angle}deg`,
-  } as CSSProperties;
+  const tagPlace = getZentrumTagPlace(vehicle.angle, { isFacing, labelSide });
   return (
     <button
       type="button"
       className="zentrum-schematic-vehicle"
       data-marker-key={getMarkerKey(vehicle)}
       data-selected={isSelected}
-      data-at-stop={isZentrumVehicleAtStop(vehicle) ? "true" : undefined}
       data-dimmed={dimming === "dimmed" ? "true" : undefined}
       data-departed={dimming === "departed" ? "true" : undefined}
       data-unmonitored={isMonitoredDatedJourney(vehicle.stopEvent) ? undefined : "true"}
-      style={style}
+      data-cover={cover}
+      data-facing={isFacing ? "true" : undefined}
+      style={getVehicleStyle(vehicle, getSign)}
       title={`Linie ${vehicle.lineId} nach ${vehicle.destination}; ${place}; Position geschätzt · ${source}`}
       aria-label={`Linie ${vehicle.lineId} nach ${vehicle.destination}, ${place}, Position geschätzt · ${source}${countdown ? `, fährt an der Haltestelle ${countdown === "jetzt" ? "jetzt" : `in ${countdown}`}` : ""}`}
       aria-expanded={isSelected}
       aria-controls={isSelected ? "zentrum-vehicle-detail" : undefined}
       onClick={() => onSelect(vehicle.id)}
     >
-      {/* Pointing the way it travels: rounded tail, pointed nose. */}
-      <svg aria-hidden="true" viewBox="0 0 36 36">
-        <path d="M9 11.25H21L34.5 18L21 24.75H9A6.75 6.75 0 0 1 9 11.25Z" />
-      </svg>
+      {/* Pressed beside the capsule, which stays its stop's own. */}
+      <span className="zentrum-schematic-vehicle-press" aria-hidden="true" />
       {/* The sign the line diagram hangs on its vehicles: with the wait in it, or on hover alone. */}
       <b
         className="zentrum-schematic-vehicle-tag"
         data-on-hover={countdown ? undefined : "true"}
+        data-below={tagPlace.isBelow ? "true" : undefined}
+        style={{ "--zentrum-tag-shift": `${tagPlace.shiftPercent}%` } as CSSProperties}
         aria-hidden="true"
       >
         {countdown ? `${vehicle.lineId} · ${countdown}` : vehicle.lineId}

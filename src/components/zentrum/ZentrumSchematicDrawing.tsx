@@ -154,7 +154,6 @@ export function ZentrumSchematicDrawing({
   drawnLinePaths,
   stopMarks,
   highlightedLineIds,
-  selectedStopId,
   overlay,
   unlitLineStyle = "trace",
   trackWidth,
@@ -166,8 +165,6 @@ export function ZentrumSchematicDrawing({
   stopMarks: readonly ZentrumSchematicStopMark[];
   /** The lines kept at full strength. */
   highlightedLineIds?: ReadonlySet<string>;
-  /** The opened stop, whose capsules are filled. */
-  selectedStopId?: string;
   /** What is lit over the traces; nothing draws every line whole. */
   overlay?: ZentrumSchematicOverlay;
   /** How highlighted lines are drawn where the overlay does not light them. */
@@ -222,25 +219,8 @@ export function ZentrumSchematicDrawing({
     width: ZENTRUM_SCHEMATIC_VIEWBOX.width + 100,
     height: ZENTRUM_SCHEMATIC_VIEWBOX.height + 100,
   };
-  // Firefox requires lengths in px for calc() stroke widths inside the SVG.
-  const lanes = (count: number) => `${trackWidth * count}px`;
-  const trackStyle = {
-    "--zentrum-schematic-track-width": lanes(1),
-    "--zentrum-stop-capsule-width": lanes(ZENTRUM_SCHEMATIC_STOP_CAPSULE_WIDTH),
-    "--zentrum-stop-capsule-fill": lanes(
-      ZENTRUM_SCHEMATIC_STOP_CAPSULE_WIDTH * ZENTRUM_SCHEMATIC_STOP_CAPSULE_FILL,
-    ),
-    "--zentrum-stop-selection-ring-width": lanes(ZENTRUM_SCHEMATIC_STOP_CAPSULE_WIDTH + 1),
-    "--zentrum-stop-selection-gap-width": lanes(ZENTRUM_SCHEMATIC_STOP_CAPSULE_WIDTH + 0.55),
-    "--zentrum-stop-link-width": lanes(ZENTRUM_SCHEMATIC_STOP_LINK_WIDTH),
-    "--zentrum-stop-link-pitch": lanes(ZENTRUM_SCHEMATIC_STOP_LINK_PITCH),
-  } as CSSProperties;
   return (
-    <svg
-      viewBox={`${ZENTRUM_SCHEMATIC_VIEWBOX.x} ${ZENTRUM_SCHEMATIC_VIEWBOX.y} ${ZENTRUM_SCHEMATIC_VIEWBOX.width} ${ZENTRUM_SCHEMATIC_VIEWBOX.height}`}
-      style={trackStyle}
-      aria-label="Linien im Plan"
-    >
+    <svg viewBox={viewBox} style={getTrackStyle(trackWidth)} aria-label="Linien im Plan">
       {(borderMasks.length > 0 || foregroundClips.length > 0) && (
         <defs>
           {foregroundClips.map(({ id, path }) => (
@@ -297,7 +277,7 @@ export function ZentrumSchematicDrawing({
             borderMaskByPathId={foregroundBorderMaskByPathId}
           />
         )}
-        <ZentrumSchematicStopMarks stopMarks={stopMarks} selectedStopId={selectedStopId} />
+        <ZentrumSchematicStopLinks stopMarks={stopMarks} />
       </g>
       <g className="zentrum-schematic-line-targets" onMouseLeave={() => onHoverLines([])}>
         {drawnLinePaths.map((linePath) => {
@@ -482,10 +462,63 @@ function ZentrumSchematicLitLayer({
   );
 }
 
-/**
- * The stop capsules over everything: outlines then bodies, so capsules at one stop merge. Dotted
- * links lie under them.
- */
+const viewBox = `${ZENTRUM_SCHEMATIC_VIEWBOX.x} ${ZENTRUM_SCHEMATIC_VIEWBOX.y} ${ZENTRUM_SCHEMATIC_VIEWBOX.width} ${ZENTRUM_SCHEMATIC_VIEWBOX.height}`;
+
+/** Stroke widths in lane widths. Firefox requires px for calc() stroke widths inside the SVG. */
+const getTrackStyle = (trackWidth: number): CSSProperties => {
+  const lanes = (count: number) => `${trackWidth * count}px`;
+  return {
+    "--zentrum-schematic-track-width": lanes(1),
+    "--zentrum-stop-capsule-width": lanes(ZENTRUM_SCHEMATIC_STOP_CAPSULE_WIDTH),
+    "--zentrum-stop-capsule-fill": lanes(
+      ZENTRUM_SCHEMATIC_STOP_CAPSULE_WIDTH * ZENTRUM_SCHEMATIC_STOP_CAPSULE_FILL,
+    ),
+    "--zentrum-stop-selection-ring-width": lanes(ZENTRUM_SCHEMATIC_STOP_CAPSULE_WIDTH + 1),
+    "--zentrum-stop-selection-gap-width": lanes(ZENTRUM_SCHEMATIC_STOP_CAPSULE_WIDTH + 0.55),
+    "--zentrum-stop-link-width": lanes(ZENTRUM_SCHEMATIC_STOP_LINK_WIDTH),
+    "--zentrum-stop-link-pitch": lanes(ZENTRUM_SCHEMATIC_STOP_LINK_PITCH),
+  } as CSSProperties;
+};
+
+/** The capsules once more, over the marks that pass behind them. */
+export function ZentrumSchematicCapsuleLayer({
+  stopMarks,
+  selectedStopId,
+  trackWidth,
+}: {
+  stopMarks: readonly ZentrumSchematicStopMark[];
+  selectedStopId?: string;
+  trackWidth: number;
+}) {
+  return (
+    <svg
+      className="zentrum-schematic-capsule-layer"
+      viewBox={viewBox}
+      style={getTrackStyle(trackWidth)}
+      aria-hidden="true"
+    >
+      <ZentrumSchematicStopMarks stopMarks={stopMarks} selectedStopId={selectedStopId} />
+    </svg>
+  );
+}
+
+/** The dotted links between the capsules of one stop. */
+const ZentrumSchematicStopLinks = memo(function ZentrumSchematicStopLinks({
+  stopMarks,
+}: {
+  stopMarks: readonly ZentrumSchematicStopMark[];
+}) {
+  return (
+    <g>
+      {stopMarks.map(({ nodeId, links }) => {
+        const d = getZentrumSchematicStrokeData(links);
+        return d ? <path key={nodeId} className="zentrum-schematic-stop-link" d={d} /> : null;
+      })}
+    </g>
+  );
+});
+
+/** The stop capsules: outlines then bodies, so capsules at one stop merge. */
 const ZentrumSchematicStopMarks = memo(function ZentrumSchematicStopMarks({
   stopMarks,
   selectedStopId,
@@ -496,17 +529,11 @@ const ZentrumSchematicStopMarks = memo(function ZentrumSchematicStopMarks({
   const marks = stopMarks.map((mark) => ({
     nodeId: mark.nodeId,
     capsules: getZentrumSchematicStrokeData(mark.capsules),
-    links: getZentrumSchematicStrokeData(mark.links),
     isSelected: getZentrumSchematicStopId(mark.nodeId) === selectedStopId ? "true" : undefined,
   }));
   const selectedMarks = marks.filter((mark) => mark.isSelected);
   return (
     <g>
-      {marks.map(({ nodeId, links }) =>
-        links ? (
-          <path key={`link:${nodeId}`} className="zentrum-schematic-stop-link" d={links} />
-        ) : null,
-      )}
       {selectedMarks.map(({ nodeId, capsules }) => (
         <path
           key={`ring:${nodeId}`}

@@ -153,6 +153,9 @@ none). Pointing at or tapping a mark shows its destination. Marks standing at a 
 quieter, since no position was measured; an arrival and the departure it turns into are drawn as one
 standing mark where the narrow rules in `lib/line-turnarounds.ts` pair them.
 
+A tram stands on its stop, showing on both sides of the capsule; two facing each other on one lane
+each show only their nose.
+
 ### Directions
 
 A direction is named by the place its corridor heads into (`Richtung Ettlingen`, not the headsign

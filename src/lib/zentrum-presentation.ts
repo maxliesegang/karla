@@ -7,19 +7,6 @@ import type { ZentrumSchematicVehicle } from "./zentrum-schematic";
 import { formatClockTime } from "./stop-event-presentation";
 import { getMinutesUntilDeparture, getRideMinutes } from "./zentrum-schematic-overlays";
 
-/** Whether a vehicle stands at a stop rather than riding between two. */
-export const isZentrumVehicleAtStop = ({
-  phase,
-  from,
-  to,
-  progress,
-}: Pick<ZentrumSchematicVehicle, "phase" | "from" | "to" | "progress">): boolean =>
-  phase === "beforeStart" ||
-  phase === "afterEnd" ||
-  from.id === to.id ||
-  progress === 0 ||
-  progress === 1;
-
 export function getZentrumVehiclePlaceLabel({
   phase,
   from,

@@ -835,66 +835,6 @@ export function getZentrumSchematicVehiclePathData(
   ].join(" ");
 }
 
-/**
- * A ride read `distance` behind itself along its own lane, straight back from where it starts. A
- * single point moves back from `heading`, in degrees.
- */
-export function trailZentrumSchematicVehiclePath<
-  Path extends { points: readonly SchematicPoint[]; steps: readonly number[] },
->(path: Path, distance: number, heading: number): Path {
-  const { points, steps } = path;
-  if (distance === 0 || points.length === 0) return path;
-  const reached = [0];
-  for (let index = 1; index < points.length; index += 1) {
-    const { x, y } = points[index - 1];
-    reached.push(reached[index - 1] + Math.hypot(points[index].x - x, points[index].y - y));
-  }
-  const first = points[0];
-  const next = points[reached.findIndex((along) => along > 0)];
-  const headingRadians = next
-    ? Math.atan2(next.y - first.y, next.x - first.x)
-    : (heading * Math.PI) / 180;
-  const interpolate = (from: readonly number[], to: readonly number[], value: number): number => {
-    const found = from.findIndex((bound) => bound >= value);
-    const index = Math.max(1, found < 0 ? from.length - 1 : found);
-    const span = from[index] - from[index - 1];
-    return span > 0
-      ? to[index - 1] + ((to[index] - to[index - 1]) * (value - from[index - 1])) / span
-      : to[index];
-  };
-  const pointAt = (along: number): SchematicPoint =>
-    along <= 0 || points.length === 1
-      ? {
-          x: first.x + Math.cos(headingRadians) * along,
-          y: first.y + Math.sin(headingRadians) * along,
-        }
-      : {
-          x: interpolate(
-            reached,
-            points.map(({ x }) => x),
-            along,
-          ),
-          y: interpolate(
-            reached,
-            points.map(({ y }) => y),
-            along,
-          ),
-        };
-  if (!next) return { ...path, points: points.map(() => pointAt(-distance)) };
-  // The trailing point turns a bend later than the ride does, and changes pace where the ride does.
-  const total = reached[reached.length - 1];
-  const turns = reached
-    .map((along) => along + distance)
-    .filter((along) => along < total)
-    .map((along) => interpolate(reached, steps, along));
-  const trailSteps = [...new Set([...steps, ...turns])].sort((a, b) => a - b);
-  return {
-    ...path,
-    points: trailSteps.map((step) => pointAt(interpolate(steps, reached, step) - distance)),
-    steps: trailSteps,
-  };
-}
-
 /** Where a mark stands on a vehicle path at a progress, and which way it points. */
 export function getZentrumSchematicVehiclePathPlacement(
   path: { points: readonly SchematicPoint[]; steps: readonly number[] },

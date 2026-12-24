@@ -8,7 +8,8 @@ import {
 
 /**
  * Plays a mark's entrance and update cue (`lib/mark-presence.ts`) on its element, found by
- * `data-marker-key`. Both leave `transform` alone: it carries the mark's position.
+ * `data-marker-key`; an entrance also on what is drawn apart from it, by `data-enters-with`. Both
+ * leave `transform` alone: it carries the mark's position.
  */
 
 /** Whether a changed reading pulses its mark's ring; off, a refresh shows on no mark. */
@@ -51,6 +52,11 @@ export function useMarkPresenceAnimations({
     for (const [key, event] of events) {
       const element = root.querySelector<HTMLElement>(`[data-marker-key="${CSS.escape(key)}"]`);
       if (element) playMarkPresenceEvent(element, event, isReduced, colorProperty);
+      if (event !== "enter") continue;
+      for (const part of root.querySelectorAll<HTMLElement>(
+        `[data-enters-with="${CSS.escape(key)}"]`,
+      ))
+        playMarkPresenceEvent(part, event, isReduced, colorProperty);
     }
   });
 }
