@@ -1,5 +1,9 @@
+import { useStoredPreference } from "../hooks/stored-preference";
+import type { RecentStop } from "../lib/recent-stops";
+import { savedStops as savedStopsPreference } from "../lib/saved-stops";
 import { navigateTo, routePaths } from "../routing";
 import { network } from "../networks/network";
+import { StopSearch } from "./StopSearch";
 
 /**
  * A stop is the one level with nothing beneath it, so it is the only genuine dead end. A provider
@@ -9,10 +13,15 @@ import { network } from "../networks/network";
 export function StopNotFoundView({
   isFailed,
   onRetry,
+  searchInputRef,
+  recentStops,
 }: {
   isFailed: boolean;
   onRetry: () => void;
+  searchInputRef?: React.Ref<HTMLInputElement>;
+  recentStops?: readonly RecentStop[];
 }) {
+  const savedStops = useStoredPreference(savedStopsPreference);
   return (
     <section className="stop-not-found-view">
       {isFailed ? (
@@ -35,7 +44,14 @@ export function StopNotFoundView({
       ) : (
         <>
           <h1>Haltestelle nicht gefunden</h1>
-          <button onClick={() => navigateTo(routePaths.home())}>Zur Startseite</button>
+          <p>Zu dieser Adresse gibt es keine Haltestelle.</p>
+          <StopSearch inputRef={searchInputRef} recentStops={recentStops} savedStops={savedStops} />
+          <button
+            className="stop-not-found-view-secondary"
+            onClick={() => navigateTo(routePaths.home())}
+          >
+            Zur Startseite
+          </button>
         </>
       )}
     </section>

@@ -5262,7 +5262,8 @@ button.line-diagram-bundle-option:focus-visible {
 .stop-not-found-view .eyebrow {
   color: var(--accent-ink);
 }
-.stop-not-found-view button {
+.stop-not-found-view > button,
+.stop-not-found-view-actions button {
   min-height: 44px;
   margin-top: 8px;
   padding: 0 18px;
@@ -5278,6 +5279,11 @@ button.line-diagram-bundle-option:focus-visible {
   display: flex;
   flex-wrap: wrap;
   gap: 10px;
+}
+/* Wide enough to hold the names it finds, and above the step home. */
+.stop-not-found-view .stop-search {
+  width: min(420px, 100%);
+  max-width: none;
 }
 .stop-not-found-view button.stop-not-found-view-secondary {
   border: 1px solid var(--line-strong);

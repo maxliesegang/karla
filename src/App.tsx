@@ -237,7 +237,12 @@ export default function App() {
           locatedStop={locatedStop}
           onShowNearbyStops={() => showNearbyStops()}
         />
-        <StopNotFoundView isFailed={selection.isStopFailed} onRetry={selection.retryStop} />
+        <StopNotFoundView
+          isFailed={selection.isStopFailed}
+          onRetry={selection.retryStop}
+          searchInputRef={searchInputRef}
+          recentStops={recentStops}
+        />
         <DataProvenanceFooter />
       </main>
     );
