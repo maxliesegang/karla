@@ -5,6 +5,7 @@ import { parseRoute, routePaths } from "../src/routing.ts";
 import {
   describePanelChange,
   getViewLayout,
+  getViewTitle,
   needsObservedNetwork,
   readsObservedNetwork,
   isStationBoardStopView,
@@ -230,4 +231,25 @@ test("the experiment page opens the Zentrum plan", () => {
   assert.equal(routePaths.experiment(), "/experiment");
   assert.deepEqual(parseRoute(routePaths.experiment()), parseRoute(routePaths.zentrum()));
   assert.deepEqual(parseRoute("#/experiment"), parseRoute("#/experiment/center"));
+});
+
+test("the tab names what is in view, and the home keeps the app's own title", () => {
+  const titleOf = (title: Partial<Parameters<typeof getViewTitle>[0]>) =>
+    getViewTitle({
+      activeView: "stop",
+      stopName: "Marktplatz",
+      lineId: undefined,
+      destination: undefined,
+      isRide: false,
+      isStopMissing: false,
+      ...title,
+    });
+  assert.equal(titleOf({}), "Marktplatz");
+  assert.equal(titleOf({ activeView: "home" }), undefined);
+  const line = { activeView: "line", lineId: "2" } as const;
+  assert.equal(titleOf(line), "Linie 2 ab Marktplatz");
+  const journey = { ...line, destination: "Wolfartsweier" };
+  assert.equal(titleOf(journey), "Linie 2 nach Wolfartsweier ab Marktplatz");
+  assert.equal(titleOf({ ...journey, isRide: true }), "Linie 2 nach Wolfartsweier");
+  assert.equal(titleOf({ isStopMissing: true }), "Haltestelle nicht gefunden");
 });

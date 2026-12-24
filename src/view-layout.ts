@@ -198,3 +198,44 @@ export function getDashboardClassNames(layout: ViewLayout): (string | false)[] {
     layout.isStationBoardView && "station-board-only",
   ];
 }
+
+/** What the browser tab says of a view; nothing where the app's own title says it. */
+export function getViewTitle({
+  activeView,
+  stopName,
+  lineId,
+  destination,
+  isRide,
+  isStopMissing,
+}: {
+  activeView: ActiveView;
+  stopName: string | undefined;
+  lineId: string | undefined;
+  /** Where the selected dated journey ends. */
+  destination: string | undefined;
+  isRide: boolean;
+  /** The address names a stop that did not resolve. */
+  isStopMissing: boolean;
+}): string | undefined {
+  if (isStopMissing) return "Haltestelle nicht gefunden";
+  switch (activeView) {
+    case "home":
+      return undefined;
+    case "stop":
+      return stopName;
+    case "line": {
+      const line = `Linie ${lineId}${destination ? ` nach ${destination}` : ""}`;
+      return isRide || !stopName ? line : `${line} ab ${stopName}`;
+    }
+    case "experiment":
+      return "Linienplan";
+    case "network":
+      return "Linien";
+    case "nearby":
+      return "Haltestellen in der Nähe";
+    case "settings":
+      return "Einstellungen";
+    case "saved":
+      return "Gemerkte Haltestellen";
+  }
+}

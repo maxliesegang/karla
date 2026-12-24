@@ -90,3 +90,13 @@ export function useStatusBarColor(lineColor: string | undefined) {
     if (color && meta) meta.content = color;
   }, [lineColor]);
 }
+
+/** The page's own title, from `index.html`. */
+const APP_TITLE = document.title;
+
+/** Names the view in the browser tab, history and bookmarks. */
+export function useDocumentTitle(viewTitle: string | undefined) {
+  useEffect(() => {
+    document.title = viewTitle ? `${viewTitle} – KARLA` : APP_TITLE;
+  }, [viewTitle]);
+}

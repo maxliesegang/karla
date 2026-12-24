@@ -30,6 +30,7 @@ import { useIsNarrowViewport } from "./hooks/viewport";
 import {
   useStationBoardReload,
   usePanelChange,
+  useDocumentTitle,
   useStatusBarColor,
   useViewShortcuts,
 } from "./hooks/shell";
@@ -49,6 +50,7 @@ import { findLineBundleOffers } from "./lib/line-bundles";
 import {
   getDashboardClassNames,
   getViewLayout,
+  getViewTitle,
   needsObservedNetwork,
   readsObservedNetwork,
   isStationBoardStopView,
@@ -163,6 +165,19 @@ export default function App() {
   });
   const panelChange = usePanelChange(layout);
   useStatusBarColor(layout.isLineInView ? selection.selectedLine?.signColor : undefined);
+  const isStopPending = selection.isStopLoading || selection.isAwaitingStopBoardJourney;
+  useDocumentTitle(
+    isStopPending
+      ? undefined
+      : getViewTitle({
+          activeView: layout.activeView,
+          stopName: selectedStop?.name,
+          lineId: selection.selectedLine?.id,
+          destination: selection.selectedStopEvent?.destinationText,
+          isRide: layout.isRideInView,
+          isStopMissing: route.view === "stop" && !selectedStop,
+        }),
+  );
   // Both location buttons share it: a home press opens the stop the bar then offers to change.
   const locatedStop = useLocatedStop(layout.activeView === "stop" ? selection.stopId : undefined);
 
@@ -210,7 +225,7 @@ export default function App() {
     navigateTo(routePaths.nearby());
   };
 
-  if (selection.isStopLoading || selection.isAwaitingStopBoardJourney) {
+  if (isStopPending) {
     return <AppLoadingScreen />;
   }
 
