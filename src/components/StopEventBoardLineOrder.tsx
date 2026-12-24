@@ -1,30 +1,21 @@
 import { useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
-import type { StopEvent, BayKind } from "../data/transit-types";
+import type { StopEvent, StopPlacePart } from "../data/transit-types";
 import { classNames } from "../lib/class-names";
 import {
-  getVehicleAccessLabel,
   getStopEventAccessibilityLabel,
   getCountdownReading,
   type CountdownOptions,
   getDepartureTimeReading,
-  UNMONITORED_LABEL,
-  isUnmonitoredStopEvent,
   isStopEventPinned,
   isStopEventSelected,
-  type DepartureTimeReading,
 } from "../lib/stop-event-presentation";
 import {
-  findSharedBayKind,
-  findSharedBay,
-  formatBayText,
-  formatSpokenBayText,
-} from "../lib/bay-naming";
+  getCorridorCaption,
+  getCorridorStopEventNotes,
+  type CorridorCaption,
+  type CorridorStopEventNotes,
+} from "../lib/corridor-captions";
 import type { StopServiceCorridor, StopServiceCorridorLineGroup } from "../lib/stop-corridors";
-import {
-  findSharedBoardingPlace,
-  getBoardingPlaceLabel,
-  type StopBoardingPlaces,
-} from "../lib/boarding-places";
 import {
   getCorridorTermini,
   getShownCorridorPlaces,
@@ -38,48 +29,11 @@ import { DepartureCountdown } from "./DepartureCountdown";
 import { DepartureTime } from "./DepartureTime";
 import { LineBadge } from "./LineBadge";
 
-/** Journeys per direction: the next one and two behind it answer "when, and how often". */
-const CORRIDOR_CHIP_LIMIT = 3;
-
 /**
- * What a chip states under its direction heading: the published time (with a struck-through
- * schedule where moved), the destination only where the direction's journeys end in different
- * places, and each warning on its own line so a narrow column cannot truncate it. The full reading
- * is in the chip's spoken label.
+ * Journeys per direction: the next one and two behind it answer "when, and how often". Always as
+ * many columns, so the grid holds while the board fills.
  */
-type CorridorStopEventNote = {
-  time: DepartureTimeReading | undefined;
-  /** Only what the heading cannot say: a short end, a boarding place, a missing prediction. */
-  text?: string;
-  warnings: string[];
-};
-
-function getCorridorStopEventNote(
-  stopEvent: StopEvent,
-  sharedBay: string | undefined,
-  /** Whether this direction's journeys end in different places. */
-  showsDestination: boolean,
-): CorridorStopEventNote {
-  const parts: string[] = [];
-  if (showsDestination) parts.push(stopEvent.destinationText);
-  if (!sharedBay && stopEvent.bay) {
-    parts.push(formatBayText(stopEvent.bay, stopEvent.bayKind));
-  }
-  if (isUnmonitoredStopEvent(stopEvent)) parts.push(UNMONITORED_LABEL);
-  // The countdown already says "entfällt".
-  const warnings =
-    stopEvent.status === "cancelled"
-      ? []
-      : [
-          stopEvent.status === "diverted" ? "Umleitung" : undefined,
-          getVehicleAccessLabel(stopEvent),
-        ].filter((warning): warning is string => Boolean(warning));
-  return {
-    time: getDepartureTimeReading(stopEvent),
-    text: parts.length > 0 ? parts.join(" · ") : undefined,
-    warnings,
-  };
-}
+const CORRIDOR_COLUMN_COUNT = 3;
 
 /**
  * One journey of a corridor as a compact chip, so every line fits on screen for comparison. Chips
@@ -88,7 +42,7 @@ function getCorridorStopEventNote(
  */
 function CorridorStopEventChip({
   stopEvent,
-  note,
+  notes,
   stopId,
   partId,
   lineSelection,
@@ -100,7 +54,7 @@ function CorridorStopEventChip({
 }: {
   stopEvent: StopEvent;
   /** What the heading cannot say for this journey. */
-  note: CorridorStopEventNote;
+  notes: CorridorStopEventNotes;
   stopId: string;
   /** The part the board is read at, kept by a tap. */
   partId: string | undefined;
@@ -113,6 +67,7 @@ function CorridorStopEventChip({
   feedNow: number;
   countdownOptions: CountdownOptions;
 }) {
+  const timeReading = getDepartureTimeReading(stopEvent);
   return (
     <button
       type="button"
@@ -135,13 +90,17 @@ function CorridorStopEventChip({
         <DepartureCountdown reading={getCountdownReading(stopEvent, feedNow, countdownOptions)} />
       </span>
       {/* Spoken in full in the button's label. */}
-      {note.time && (
+      {timeReading && (
         <small className="corridor-departure-time" aria-hidden="true">
-          <DepartureTime reading={note.time} />
+          <DepartureTime reading={timeReading} />
         </small>
       )}
-      {note.text && <small className="corridor-departure-note">{note.text}</small>}
-      {note.warnings.map((warning) => (
+      {notes.notes.map((note) => (
+        <small key={note} className="corridor-departure-note">
+          {note}
+        </small>
+      ))}
+      {notes.warnings.map((warning) => (
         <small key={warning} className="corridor-departure-note corridor-departure-warning">
           {warning}
         </small>
@@ -150,14 +109,11 @@ function CorridorStopEventChip({
   );
 }
 
-/** The direction as heard: line, ends, bay. */
+/** The direction as heard: line, ends, where to stand, shared warnings. */
 function getCorridorSpokenLabel(
   corridor: StopServiceCorridor,
   lineId: string,
-  sharedBay: string | undefined,
-  sharedBayKind: BayKind | undefined,
-  /** Which part of the stop these journeys leave from, where there are several. */
-  boardingPlaceLabel: string | undefined,
+  { spokenBoardingText, notes, warnings }: CorridorCaption,
 ): string {
   // The way's places are visual only; the label speaks the direction and ends.
   const termini = getCorridorTermini(corridor.places);
@@ -165,12 +121,12 @@ function getCorridorSpokenLabel(
   const onwardPlaces = (directionIndex >= 0 ? termini.slice(directionIndex + 1) : [])
     .map((place) => `, weiter bis ${place.label}`)
     .join("");
-  const bay = sharedBay ? `, ab ${formatSpokenBayText(sharedBay, sharedBayKind)}` : "";
-  const place = boardingPlaceLabel ? `, Bereich ${boardingPlaceLabel}` : "";
-  return `Linie ${lineId} Richtung ${corridor.directionLabel}${onwardPlaces}${place}${bay}`;
+  const boarding = spokenBoardingText ? `, ab ${spokenBoardingText}` : "";
+  const shared = [...notes, ...warnings].map((statement) => `, ${statement}`).join("");
+  return `Linie ${lineId} Richtung ${corridor.directionLabel}${onwardPlaces}${boarding}${shared}`;
 }
 
-/** The direction gets one line; the way's places stand down to fit. */
+/** The way's places stand down until the direction fits one line. */
 const DIRECTION_LINE_BUDGET = 1;
 
 /**
@@ -219,7 +175,7 @@ function useWayPlacesFit(
   return { headingRef, measureRef, standDownCount };
 }
 
-/** The way as drawn: places with arrows, ends always, places between only where they fit. */
+/** The way as drawn: places joined by arrows, ends always, places between only where they fit. */
 function DirectionChain({
   places,
   directionLabel,
@@ -232,35 +188,22 @@ function DirectionChain({
   const shown = getShownCorridorPlaces(places, standDownCount);
   if (shown.length === 0) {
     // No way observed: the direction is the name.
-    return (
-      <span>
-        <b className="departure-board-corridor-arrow" aria-hidden="true">
-          →
-        </b>
-        {directionLabel}
-      </span>
-    );
+    return <span>{directionLabel}</span>;
   }
   const directionIndex = shown.findIndex(
     ({ isTerminus, label }) => isTerminus && label === directionLabel,
   );
   return (
     <>
-      {shown.map((place, index) =>
-        index === directionIndex ? (
-          <span key={index}>
-            <b className="departure-board-corridor-arrow" aria-hidden="true">
-              →
-            </b>
-            {place.label}
-          </span>
-        ) : (
-          <span className="departure-board-corridor-onward" key={index}>
-            <b aria-hidden="true">→</b>
-            {place.label}
-          </span>
-        ),
-      )}
+      {shown.map((place, index) => (
+        <span
+          key={index}
+          className={index === directionIndex ? undefined : "departure-board-corridor-onward"}
+        >
+          {index > 0 && <b aria-hidden="true">→</b>}
+          {place.label}
+        </span>
+      ))}
     </>
   );
 }
@@ -272,48 +215,31 @@ function DirectionChain({
 function CorridorGroup({
   corridor,
   lineId,
-  boardingPlaces,
-  columns,
+  parts,
   renderChip,
 }: {
   corridor: StopServiceCorridor;
   lineId: string;
-  boardingPlaces: StopBoardingPlaces;
-  /** Countdown columns on the whole board. */
-  columns: number;
-  renderChip: (stopEvent: StopEvent, note: CorridorStopEventNote, isLead: boolean) => ReactNode;
+  parts: readonly StopPlacePart[];
+  renderChip: (stopEvent: StopEvent, notes: CorridorStopEventNotes, isLead: boolean) => ReactNode;
 }) {
-  // The bay goes on the heading when every journey shares it, else on the journeys. The shared
-  // route is claimed only where observed in full.
   const termini = getCorridorTermini(corridor.places);
   const wayPlaceCount = corridor.places.length - termini.length;
   const { headingRef, measureRef, standDownCount } = useWayPlacesFit(corridor, wayPlaceCount);
-  const sharedBay = findSharedBay(corridor.stopEvents);
-  const sharedBayKind = findSharedBayKind(corridor.stopEvents);
-  const sharedBayText = sharedBay ? formatBayText(sharedBay, sharedBayKind) : undefined;
-  // Only where every journey agrees and the stop has several places (the S1 at Marktplatz leaves
-  // from a different tunnel each way).
-  const sharedBoardingPlace = findSharedBoardingPlace(boardingPlaces, corridor.stopEvents);
-  const boardingPlaceLabel = sharedBoardingPlace
-    ? getBoardingPlaceLabel(sharedBoardingPlace)
-    : undefined;
+  const shownStopEvents = corridor.stopEvents.slice(0, CORRIDOR_COLUMN_COUNT);
+  // Read from the journeys shown, so the caption never speaks for one the rider cannot see.
+  const caption = getCorridorCaption(shownStopEvents, parts);
+  // The shared route is claimed only where observed in full.
   const sharesLinienweg =
     corridor.hasObservedSharedRoute && termini.length <= 1 && corridor.destinations.length > 1;
-  const shownStopEvents = corridor.stopEvents.slice(0, CORRIDOR_CHIP_LIMIT);
 
   return (
     <section
       className="departure-board-corridor"
-      aria-label={getCorridorSpokenLabel(
-        corridor,
-        lineId,
-        sharedBay,
-        sharedBayKind,
-        boardingPlaceLabel,
-      )}
+      aria-label={getCorridorSpokenLabel(corridor, lineId, caption)}
     >
       <h3 ref={headingRef}>
-        {/* The way out on one line: places stand down in rank order; ends never clip. */}
+        {/* Places stand down in rank order to fit one line; ends never clip, they wrap. */}
         <span className="departure-board-corridor-direction">
           <DirectionChain
             places={corridor.places}
@@ -334,20 +260,25 @@ function CorridorGroup({
             />
           </span>
         )}
-        {(sharedBayText || sharesLinienweg || boardingPlaceLabel) && (
+        {(caption.boardingText ||
+          sharesLinienweg ||
+          caption.notes.length > 0 ||
+          caption.warnings.length > 0) && (
           <span className="departure-board-corridor-captions">
+            {/* Spoken in the section's label. */}
+            {caption.boardingText && <small aria-hidden="true">{caption.boardingText}</small>}
             {/* Only journeys that part are labelled. */}
             {sharesLinienweg && <small>gemeinsamer Linienweg</small>}
-            {boardingPlaceLabel && (
-              <small className="departure-board-corridor-place" aria-hidden="true">
-                {boardingPlaceLabel}
+            {caption.notes.map((note) => (
+              <small key={note} aria-hidden="true">
+                {note}
               </small>
-            )}
-            {sharedBayText && (
-              <small className="departure-board-corridor-platform" aria-hidden="true">
-                {sharedBayText}
+            ))}
+            {caption.warnings.map((warning) => (
+              <small key={warning} className="departure-board-corridor-warning" aria-hidden="true">
+                {warning}
               </small>
-            )}
+            ))}
           </span>
         )}
       </h3>
@@ -355,12 +286,12 @@ function CorridorGroup({
         {shownStopEvents.map((stopEvent, index) =>
           renderChip(
             stopEvent,
-            getCorridorStopEventNote(stopEvent, sharedBay, corridor.destinations.length > 1),
+            getCorridorStopEventNotes(stopEvent, corridor, caption),
             index === 0,
           ),
         )}
         {/* Empty cells keep the board's columns aligned. */}
-        {Array.from({ length: Math.max(0, columns - shownStopEvents.length) }, (_, index) => (
+        {Array.from({ length: CORRIDOR_COLUMN_COUNT - shownStopEvents.length }, (_, index) => (
           <i key={`blank-${index}`} className="corridor-departure-blank" aria-hidden="true" />
         ))}
       </div>
@@ -368,24 +299,22 @@ function CorridorGroup({
   );
 }
 
-/** One line's departures, grouped by direction under a sticky line heading. */
+/** One line's departures by direction, beside its badge, which opens the line. */
 function LineGroup({
   group,
   stopId,
   partId,
-  boardingPlaces,
-  columns,
+  parts,
   renderChip,
 }: {
   group: StopServiceCorridorLineGroup;
   stopId: string;
   partId: string | undefined;
-  boardingPlaces: StopBoardingPlaces;
-  columns: number;
-  renderChip: (stopEvent: StopEvent, note: CorridorStopEventNote, isLead: boolean) => ReactNode;
+  parts: readonly StopPlacePart[];
+  renderChip: (stopEvent: StopEvent, notes: CorridorStopEventNotes, isLead: boolean) => ReactNode;
 }) {
-  // The band's line colour, mixed toward the ink in CSS.
-  const headingStyle = { "--line-tone": group.line.textTone } as CSSProperties;
+  // The arrow's line colour, as text.
+  const badgeStyle = { "--line-tone": group.line.textTone } as CSSProperties;
   return (
     <section className="departure-board-line-group" aria-label={`Linie ${group.line.id}`}>
       <h2>
@@ -396,23 +325,24 @@ function LineGroup({
             navigateTo(routePaths.line(group.line.id, stopId, [], partId, group.line.identity))
           }
           aria-label={`Linie ${group.line.id}, Linienverlauf öffnen`}
-          style={headingStyle}
+          title="Linienverlauf öffnen"
+          style={badgeStyle}
         >
           <LineBadge line={group.line} size="sm" />
-          <span>Linienverlauf</span>
           <b aria-hidden="true">›</b>
         </button>
       </h2>
-      {group.corridors.map((corridor) => (
-        <CorridorGroup
-          key={corridor.id}
-          corridor={corridor}
-          lineId={group.line.id}
-          boardingPlaces={boardingPlaces}
-          columns={columns}
-          renderChip={renderChip}
-        />
-      ))}
+      <div className="departure-board-line-corridors">
+        {group.corridors.map((corridor) => (
+          <CorridorGroup
+            key={corridor.id}
+            corridor={corridor}
+            lineId={group.line.id}
+            parts={parts}
+            renderChip={renderChip}
+          />
+        ))}
+      </div>
     </section>
   );
 }
@@ -425,7 +355,7 @@ export function StopEventBoardLineOrder({
   groups,
   stopId,
   partId,
-  boardingPlaces,
+  parts,
   lineSelection,
   selectedStopEvent,
   feedNow,
@@ -434,8 +364,8 @@ export function StopEventBoardLineOrder({
   stopId: string;
   /** The part the board is read at, kept by a tap. */
   partId?: string;
-  /** The stop's places, so each direction can say which it leaves from. */
-  boardingPlaces: StopBoardingPlaces;
+  /** The stop place's parts, so each direction can say which it leaves from. */
+  parts: readonly StopPlacePart[];
   /** The lines in view; their journeys read as selected. */
   lineSelection: LineSelection | undefined;
   /** The pinned journey, selected on every row of that vehicle. */
@@ -444,11 +374,11 @@ export function StopEventBoardLineOrder({
 }) {
   const { isShowingLastMinuteSeconds } = useStoredPreference(appSettings);
   const countdownOptions = { isShowingLastMinuteSeconds };
-  const renderChip = (stopEvent: StopEvent, note: CorridorStopEventNote, isLead: boolean) => (
+  const renderChip = (stopEvent: StopEvent, notes: CorridorStopEventNotes, isLead: boolean) => (
     <CorridorStopEventChip
       key={stopEvent.id}
       stopEvent={stopEvent}
-      note={note}
+      notes={notes}
       stopId={stopId}
       partId={partId}
       lineSelection={lineSelection}
@@ -460,25 +390,15 @@ export function StopEventBoardLineOrder({
     />
   );
 
-  // Columns: the busiest direction's count, up to three.
-  const corridorColumns = Math.min(
-    CORRIDOR_CHIP_LIMIT,
-    Math.max(
-      1,
-      ...groups.flatMap((group) => group.corridors.map((corridor) => corridor.stopEvents.length)),
-    ),
-  );
-
   return (
-    <div className="departure-board-line-order" data-corridor-columns={corridorColumns}>
+    <div className="departure-board-line-order">
       {groups.map((group) => (
         <LineGroup
           key={group.id}
           group={group}
           stopId={stopId}
           partId={partId}
-          boardingPlaces={boardingPlaces}
-          columns={corridorColumns}
+          parts={parts}
           renderChip={renderChip}
         />
       ))}

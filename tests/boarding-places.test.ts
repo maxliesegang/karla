@@ -2,7 +2,6 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import type { StopEvent, Call } from "../src/data/transit-types.ts";
 import {
-  findSharedBoardingPlace,
   getBoardingPlaceLabel,
   getStopBoardingPlaces,
   updateStopBoardingObservations,
@@ -165,20 +164,6 @@ test("a stop that is one place reads exactly as it always did", () => {
     groups[0].bayGroups.map(({ bay: code }) => code),
     ["3", "4"],
   );
-});
-
-test("a direction says which place it leaves from only where all of its journeys agree", () => {
-  const stopEvents = [
-    stopEvent("3", streetDoubleCall),
-    stopEvent("4"),
-    stopEvent("5"),
-    stopEvent("1(U)"),
-  ];
-  const places = placesOf(stopEvents);
-
-  const eastern = findSharedBoardingPlace(places, [stopEvents[0], stopEvents[1]]);
-  assert.equal(eastern && getBoardingPlaceLabel(eastern), "Oben 3 · 4");
-  assert.equal(findSharedBoardingPlace(places, [stopEvents[0], stopEvents[2]]), undefined);
 });
 
 test("a vehicle turning round is not two places, from whichever end it is read", () => {

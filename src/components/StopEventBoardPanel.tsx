@@ -556,7 +556,7 @@ export function StopEventBoardPanel({
         ) : isGroupedByLine ? (
           <StopEventBoardLineOrder
             groups={lineGroups}
-            boardingPlaces={boardingPlaces}
+            parts={part ? [] : parts}
             stopId={stop.id}
             partId={part?.id}
             lineSelection={lineSelection}

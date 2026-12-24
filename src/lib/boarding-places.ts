@@ -141,18 +141,6 @@ export function findBoardingPlace(
   );
 }
 
-/** The one place all these departures leave from, if they share one. */
-export function findSharedBoardingPlace(
-  boardingPlaces: StopBoardingPlaces,
-  stopEvents: readonly StopEvent[],
-): BoardingPlace | undefined {
-  if (boardingPlaces.length < 2 || stopEvents.length === 0) return undefined;
-  const [first, ...rest] = stopEvents.map((stopEvent) =>
-    findBoardingPlace(boardingPlaces, stopEvent),
-  );
-  return first && rest.every((place) => place === first) ? first : undefined;
-}
-
 /** A place's heading: the operator's word, else its bays. */
 export const getBoardingPlaceLabel = (place: BoardingPlace): string =>
   place.label ?? place.bays.join(" · ");

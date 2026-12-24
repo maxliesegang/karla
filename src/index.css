@@ -2956,182 +2956,93 @@ button.brand:active .brand-mark,
   font-weight: 850;
   letter-spacing: -0.02em;
 }
-/* The board read by line: each line's departures gathered under the directions they take out of
-   this stop. Same journeys, same order within a group — what this reading adds is the direction, which
-   is the one thing a row cannot say, because a row addresses one journey and this names the line.
-
-   It is laid out as the comparison it is: the direction on the left with the room to be read, its
-   next departures on the right in columns that are the same width under every line of the board. So
-   the next tram of the 2 stands directly above the next tram of the 5 — the comparison itself,
-   drawn, rather than three countdowns compared across three different left edges. */
-/* One tier for the whole reading: the columns every strip on the board is laid out in, and how
-   many of them there are — the busiest direction on this board decides that, so a quiet board is
-   not laid out around columns none of its lines can fill. The columns are all one width, so the
-   chips are boxes of one size and any countdown stands where any other did. */
+/* The board read by line: the line's badge, its directions, and their next departures in three
+   columns shared by the whole board, so countdowns compare down the column. */
 .departure-board-line-order {
-  --corridor-chip: 88px;
-  --corridor-strip: repeat(3, var(--corridor-chip));
+  --line-badge-column: 60px;
+  --corridor-chip: 104px;
+  /* The panel's own width decides the layout: alone, beside a diagram, or stacked. */
+  container: line-order / inline-size;
 }
-.departure-board-line-order[data-corridor-columns="1"] {
-  --corridor-strip: var(--corridor-chip);
-}
-.departure-board-line-order[data-corridor-columns="2"] {
-  --corridor-strip: repeat(2, var(--corridor-chip));
-}
-/* Nothing between one line's last direction and the next line's band. The air a division needs is
-   real, but paper is the wrong material to spend it in: a strip of blank white between a ruled row
-   and a filled band reads as a hole in the table, it repeats once per line down a board of a dozen,
-   and while the band is stuck it flashes as the next one pushes it off the top. So the space moves
-   inside the band — the sign hangs low in its own block, with the air above it — and the division
-   is the block of colour, which is the one thing on this board already doing that job. */
 .departure-board-line-group {
+  display: grid;
+  grid-template-columns: var(--line-badge-column) minmax(0, 1fr);
+  padding-inline-start: var(--row-inset);
   scroll-margin-top: 12px;
 }
-/* The line's own signpost, in the band the platform reading gives a platform: two grouped readings,
-   one heading language. In this order the line is what a rider scrolls to find, so — like the
-   platform heading, and unlike the direction captions under it — it stays on screen while they do.
-   It was a hairline rule before, which read as a divider between lines rather than as the head of
-   the group under it.
-
-   It is squared off and sits straight on the table it heads, because that is what it is the head of:
-   a rounded band with a sliver of paper under it read as a chip laid on the board, and cut the one
-   left edge the group is built on with a corner. Its corners and its width are the columns' own. */
+.departure-board-line-group + .departure-board-line-group {
+  border-top: 1px solid color-mix(in srgb, var(--ink-soft) 70%, var(--surface));
+}
+.departure-board-line-group:last-child {
+  border-bottom: 1px solid var(--line);
+}
+/* The badge stays beside its directions while they scroll. */
 .departure-board-line-group > h2 {
   position: sticky;
   top: 0;
-  z-index: 3;
+  align-self: start;
   margin: 0;
-  background: var(--surface-3);
-  /* The band is the head of the table under it, so it closes on the same hairline every row of that
-     table closes on. It is drawn as a shadow rather than a border because this band is stuck: rows
-     travel under it, and the rule is what keeps the one currently passing behind from reading as
-     the first row of the group. A border would also add its pixel to a band whose height is meant
-     to be the badge's and nothing more. */
-  box-shadow: 0 1px 0 var(--line);
   font-size: inherit;
   letter-spacing: normal;
 }
-/* A direction and its departures share a line where there is room and stack where there is not, so
-   the same markup holds in a panel of its own and in the narrow half beside a line diagram. The
-   strip keeps its columns either way. */
+.departure-board-line-corridors {
+  min-width: 0;
+}
 .departure-board-corridor {
+  position: relative;
   display: flex;
-  flex-wrap: wrap;
-  /* The direction and its countdowns are one row of a table, so both halves stand to its full
-     height: the columns can then be columns — ruled, reaching the hairline the row closes on —
-     rather than tiles floating in a band with air above and below them. The direction and the
-     countdown it introduces both start at the top of that row, which is what lines them up.
-     They were aligned on the baseline while the chips were free-standing boxes. */
   align-items: stretch;
-  gap: 0 12px;
-  /* The directions start where the line's badge starts in the band above them, and the strip ends
-     where the countdown of a row in the time order ends, so the group reads down the same two edges
-     the rest of the board does: the name of the line, then every way out of the stop under it. The
-     hairline that closes the row is not inset with them — it is the width of the panel, like every
-     other rule here, because padding sits inside a border. */
-  padding-inline: var(--row-inset);
-  border-bottom: 1px solid var(--line);
-  /* Whether the strip still fits beside the direction is a question about this row's own width, not
-     the screen's: the same board is a full panel, the narrow half beside a line diagram, and a
-     stacked phone. Asked here, the answer holds in all three. */
-  container: corridor / inline-size;
 }
-/* Stacked under its direction, the strip is the whole of its own line, so its columns take that
-   width rather than stopping two thirds of the way across it and leaving the row's hairline to run
-   on alone. Each condition below is the sum the flex line wraps at, written out rather than
-   totalled: the 7rem the direction is guaranteed, the gap, and the columns — one board lays out in
-   one number of columns, so one of these applies. Written as a sum because the direction's width is
-   in rem and this row wraps in rem: a rider reading at a larger text size moves both together,
-   where a px total would have gone on claiming the strip fits at exactly the width it no longer
-   does. The 88px is --corridor-chip, which a query cannot read; the two move together.
-   The first column drops its rule there: at the left edge of the row it would divide nothing. */
-@container corridor (max-width: calc(7rem + 12px + 3 * 88px - 1px)) {
-  [data-corridor-columns="3"] .departure-board-corridor-strip {
-    width: 100%;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
-  [data-corridor-columns="3"] .corridor-departure:first-child {
-    border-left: 0;
-  }
-}
-@container corridor (max-width: calc(7rem + 12px + 2 * 88px - 1px)) {
-  [data-corridor-columns="2"] .departure-board-corridor-strip {
-    width: 100%;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-  [data-corridor-columns="2"] .corridor-departure:first-child {
-    border-left: 0;
-  }
-}
-@container corridor (max-width: calc(7rem + 12px + 1 * 88px - 1px)) {
-  [data-corridor-columns="1"] .departure-board-corridor-strip {
-    width: 100%;
-    grid-template-columns: minmax(0, 1fr);
-  }
-  [data-corridor-columns="1"] .corridor-departure:first-child {
-    border-left: 0;
-  }
+.departure-board-corridor + .departure-board-corridor {
+  border-top: 1px solid var(--line);
 }
 /* A direction is a caption over the departures it gathers, not a signpost to walk towards, so it is
-   quieter than the line's heading and does not stick. It takes whatever the fixed columns leave and
-   states as much of the way as fits on its one line: a place name cut off mid-word is the one thing
-   on this reading that a rider who does not know the network cannot recover from the rest of the
-   row, so places stand down whole rather than the line wrapping under the countdowns. */
+   does not stick. It takes whatever the fixed columns leave and
+   states as much of the way as fits on one line. No name is ever cut off: places between the ends
+   stand down whole, and ends wrap. */
 .departure-board-corridor > h3 {
   /* Anchors the hidden measuring copy the row fits the way's places against. */
   position: relative;
-  /* Small enough that a phone keeps the direction and its countdowns on one line, and elastic, so
-     everything wider than a phone gives the name the whole of what the columns do not take. */
-  flex: 1 1 7rem;
+  flex: 1 1 0;
   min-width: 0;
   display: flex;
   flex-direction: column;
   gap: 1px;
   margin: 0;
-  padding: 9px 0 8px;
+  padding: 12px 10px 8px 0;
   font-size: 15px;
   font-weight: 650;
   letter-spacing: -0.02em;
   line-height: 1.3;
 }
 .departure-board-corridor-direction {
-  /* The row stands places down until the way fits its one line, so the line the rider reads never
-     wraps: while a stand-down settles, and where even the bare ends outrun the column, it holds the
-     one line and trails off rather than pushing the countdowns down a row. */
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  /* Places between the ends stand down until the way fits one line. Where the ends alone outrun it,
+     they wrap whole, arrow and name together. */
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: 8px;
 }
-/* The hidden copy of the way the row currently states — ends and whichever places between them are
-   still shown — measured against its one line. It never shows: it only answers whether what is left
-   fits, so the row stands one more place down until it does and keeps the rest. Standing a place
-   down, not cutting one short, is how the row gets to its one line. */
+.departure-board-corridor-direction > span {
+  min-width: 0;
+  overflow-wrap: break-word;
+}
+/* The hidden copy the row measures: a second line says another place has to stand down. */
 .departure-board-corridor-direction-measure {
-  /* This copy is the one that may wrap: its second line is the signal that what is left still does
-     not fit, which is how the shown line above it comes to be a single line at all. */
-  white-space: normal;
-  overflow: visible;
-  overflow-wrap: anywhere;
   position: absolute;
   inset: 0 auto auto 0;
   width: 100%;
   visibility: hidden;
   pointer-events: none;
 }
-.departure-board-corridor-arrow {
+.departure-board-corridor-direction b {
   padding-right: 6px;
   color: var(--ink-soft);
   font-size: 12px;
   font-weight: 700;
 }
-/* Where some journeys carry on past the near end, the further place is the same sentence, one step
-   quieter — the arrow carries the meaning, so it is the lightest mark in the line. */
+/* Where some journeys carry on past the near end, the further place is one step quieter. */
 .departure-board-corridor-onward {
   color: var(--ink-soft);
-}
-.departure-board-corridor-onward b {
-  padding: 0 4px;
-  font-weight: 600;
 }
 /* What holds for every journey of the direction, under its name rather than beside it: on one line
    these captions took the width the place name needed. */
@@ -3148,57 +3059,25 @@ button.brand:active .brand-mark,
   font-weight: 650;
   white-space: nowrap;
 }
-/* Where every journey of a direction leaves from one platform, the heading carries it once. Spoken in
-   the section's own label instead, so it is heard once rather than on every countdown.
-
-   Set as a filled tag, which is the one caption here a rider does something with: the others say
-   what this direction is, this one says where to stand for it. The fill is the band's own surface
-   and the corners are square, so the tag reads as part of the table rather than as a pill dropped
-   onto it. */
-.departure-board-corridor-platform {
-  padding: 1px 5px;
-  background: var(--surface-3);
-  color: var(--ink);
-  font-weight: 700;
-}
-/* Which part of the stop the direction leaves from, where the stop is more than one place. It
-   stands beside the platform tag and reads quieter than it: the platform is where to stand, this
-   is which way to walk first, and a rider reads them in that order. */
-.departure-board-corridor-place {
-  padding: 1px 5px;
-  border: 1px solid var(--line-strong);
-  color: var(--ink-soft);
+/* A warning every journey shown carries, in the ink the journeys would state it in. */
+.departure-board-corridor > h3 .departure-board-corridor-warning {
+  color: var(--warning-ink);
   font-weight: 700;
 }
 .departure-board-corridor-strip {
   flex: 0 0 auto;
   display: grid;
-  grid-template-columns: var(--corridor-strip);
+  grid-template-columns: repeat(3, var(--corridor-chip));
 }
-/* A journey, printed as the one thing the heading above cannot say: the minute it leaves in. Every
-   chip of the board is the same box — one column width above, and the height of the tallest chip of
-   its row, so the pattern a board of lines makes is itself the comparison: any countdown stands
-   where any other did, on any line. The content is top-aligned, so the big minute of one line
-   stands at the same height as the big minute of the next and the comparison can be made down the
-   column as well as across the strip.
-
-   A column is drawn as a column: it fills its cell top to bottom, it is square, and it is divided
-   from its neighbour by the same hairline that divides one departure row from the next. Outlined,
-   rounded tiles put a second and heavier grid over a reading that already is a grid; free-floating
-   chips with air around them left the strip with no structure at all. A rule is what this app
-   builds structure out of, so it is what builds this one. The whole column takes the tint under the
-   pointer and the thumb, which is the same answer a row gives to the same press. */
+/* One journey as a cell of three lines: the minute, the time, and what is particular to it. The
+   third line keeps its place when empty, so rows keep one height. */
 .corridor-departure {
-  min-height: 62px;
+  min-height: 76px;
   min-width: 0;
   display: grid;
   justify-items: center;
   align-content: start;
-  /* The notes are the chip's small print and sit as one block under the minute, a hair apart from
-     each other and a clear step below the countdown they qualify — the step is on the countdown
-     itself, since a single gap cannot say both. */
-  gap: 1px;
-  padding: 7px 5px 10px;
+  padding: 9px 3px 7px;
   border: 0;
   border-left: 1px solid var(--line);
   border-radius: 0;
@@ -3243,10 +3122,11 @@ button.brand:active .brand-mark,
   transition-duration: 0s;
 }
 .corridor-departure-countdown {
+  /* One height for a minute of any size and for a word, so the times under it stand in one line. */
+  height: 27px;
   display: flex;
   align-items: baseline;
   gap: 3px;
-  margin-bottom: 2px;
 }
 /* A strut taller than any minute set here, so the baseline of the countdown stands at one height in
    every chip whether the minute is set at 27px, at 19px, or as the word a cancelled journey prints
@@ -3262,7 +3142,7 @@ button.brand:active .brand-mark,
   margin-inline-end: -3px;
 }
 .corridor-departure-countdown strong {
-  font-size: 19px;
+  font-size: 20px;
   font-weight: 750;
   line-height: 1.05;
   letter-spacing: -0.04em;
@@ -3272,25 +3152,17 @@ button.brand:active .brand-mark,
   font-size: 11px;
   font-weight: 650;
 }
-/* The one published time, under the countdown that is running to it — the same reading the other
-   two orders print, in the same ink, so a rider switching orders never meets two versions of one
-   journey. It is what turns the strip into a table: the countdown above it changes size from chip to
-   chip, this line does not, and a late journey states it here in the ink the whole app states lateness
-   in. Hidden from assistive technology because the chip's own label already speaks the pair. */
+/* Hidden from assistive technology: the chip's own label speaks it. */
 .corridor-departure-time {
-  /* A clear step below the pair it belongs to, and above the exceptions it does not. */
-  margin-bottom: 3px;
-  font-size: 11px;
-  line-height: 1.15;
+  margin-bottom: 2px;
+  font-size: 12px;
+  line-height: 15px;
 }
 .corridor-departure-time .departure-time {
   gap: 4px;
 }
 .corridor-departure-time .departure-expected-time {
   font-weight: 700;
-}
-.corridor-departure.lead .corridor-departure-time {
-  font-size: 12px;
 }
 .corridor-departure.cancelled .corridor-departure-time {
   color: var(--ink-soft);
@@ -3339,7 +3211,7 @@ button.brand:active .brand-mark,
   transition-duration: 0s;
 }
 .corridor-departure.lead .corridor-departure-countdown strong {
-  font-size: 27px;
+  font-size: 24px;
   letter-spacing: -0.05em;
 }
 .corridor-departure.lead .corridor-departure-countdown small {
@@ -3363,14 +3235,15 @@ button.brand:active .brand-mark,
   color: var(--ink-soft);
   font-size: 11px;
   font-weight: 600;
-  line-height: 1.2;
+  letter-spacing: -0.01em;
+  line-height: 14px;
   text-align: center;
   /* A place name broken at any letter — "Reitschulsc / hlag" — costs more to read than the break
      saves; German hyphenation breaks it where the language does. */
   overflow-wrap: break-word;
   -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  line-clamp: 2;
+  -webkit-line-clamp: 4;
+  line-clamp: 4;
 }
 /* A word, never a mark or a colour alone — the same exception the row prints, in the same wording,
    and so in the same ink. */
@@ -3382,7 +3255,6 @@ button.brand:active .brand-mark,
   color: var(--ink-soft);
   font-size: 13px;
   font-weight: 750;
-  text-decoration: line-through;
 }
 .corridor-departure.lead.cancelled .corridor-departure-countdown strong {
   font-size: 15px;
@@ -3395,6 +3267,45 @@ button.brand:active .brand-mark,
 .corridor-departure.pinned {
   background: color-mix(in srgb, var(--shell-accent) 17%, var(--surface));
   box-shadow: inset 0 -3px var(--accent-ink);
+}
+
+/* A panel of about 500px: tighter columns leave the direction its name. */
+@container line-order (max-width: 539px) {
+  .departure-board-line-group {
+    --corridor-chip: 88px;
+  }
+}
+/* A phone: the departures take the whole width under their direction, and the badge scrolls with
+   the first one, since the columns pass where it would stick. */
+@container line-order (max-width: 459px) {
+  .departure-board-line-group > h2 {
+    position: static;
+  }
+  .departure-board-corridor {
+    display: block;
+  }
+  .departure-board-corridor + .departure-board-corridor {
+    border-top: 0;
+  }
+  .departure-board-corridor + .departure-board-corridor::before {
+    content: "";
+    position: absolute;
+    top: 0;
+    right: 0;
+    left: calc(-1 * (var(--row-inset) + var(--line-badge-column)));
+    border-top: 1px solid var(--line);
+  }
+  .departure-board-corridor-strip {
+    margin-inline-start: calc(-1 * (var(--row-inset) + var(--line-badge-column)));
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .corridor-departure {
+    min-height: 69px;
+    padding-block: 6px 5px;
+  }
+  .corridor-departure:first-child {
+    border-left: 0;
+  }
 }
 
 /* The board's rows are a table filling this panel, not a list floating inside it: the list steps
@@ -5091,59 +5002,32 @@ button.line-diagram-bundle-option:focus-visible {
 }
 
 /* ---------- Stop view ---------- */
-/* The way to the whole line, which is what the line reading offers over the other two.
-   The band names the line on the left and offers the way to it on the right: the words and the mark
-   that open it travel together as one pressable phrase, rather than sitting a hand's width apart
-   with the band's whole width dead between them. */
-/* The band is a signpost the eye finds while scrolling, so it is set at the weight the platform
-   reading's signpost is set at rather than as a full-height row: the sign, the way to the line, and
-   nothing between them. It carried a 34px badge and 46px of height, which made every line of the
-   board announce itself in the same breath as the departures under it and left the reading a
-   ladder of bands with a table squeezed between them. */
+/* The badge opens the line; the arrow says so. */
 .stop-line-group-heading {
-  width: 100%;
-  min-height: 38px;
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
-  align-items: center;
-  gap: 0 7px;
-  /* Asymmetric on purpose: it sets the sign nearer the departures it heads than the line it closes
-     off. */
-  padding: 11px var(--row-inset) 5px;
+  min-height: 44px;
+  display: flex;
+  align-items: flex-start;
+  gap: 4px;
+  padding: 9px 4px 8px 0;
   border: 0;
   background: transparent;
-  text-align: left;
   cursor: pointer;
-  /* The group's line as text tone, so a pale sign (Linie 4) tints at the weight of the others. */
-  --heading-tint: var(--line-tone, var(--ink));
-  /* The lift arrives over a few frames rather than snapping on, so the band reads as answering the
-     pointer that is already on it — the timing every row of the board under it uses. */
-  transition: background-color 0.2s ease;
-}
-.stop-line-group-heading > span {
-  justify-self: end;
-  color: var(--ink-soft);
-  font-size: 12px;
-  font-weight: 700;
 }
 .stop-line-group-heading > b {
-  color: var(--accent-ink);
-  font-size: 17px;
-  line-height: 1;
+  color: var(--ink-soft);
+  font-size: 15px;
+  line-height: 25px;
+  transition:
+    color 0.2s ease,
+    transform 0.2s ease;
 }
-/* The band is already surface-3, so the pointer lifts the heading off it rather than pressing it
-   down — but it lifts into the line's own colour, not into a flat white: this heading is the one
-   way to that line, and the tint is what says so. Barely there by design; at this strength it is
-   the paper the line is printed on, not a second badge competing with the one on the left. */
-.stop-line-group-heading:hover,
-.stop-line-group-heading:focus-visible {
-  background: color-mix(in srgb, var(--heading-tint) 8%, var(--surface));
+.stop-line-group-heading:hover > b,
+.stop-line-group-heading:focus-visible > b {
+  color: var(--line-tone, var(--ink));
+  transform: translateX(2px);
 }
-/* A press is answered in the band itself, under the finger: the line's diagram is a navigation
-   away, and until that resolves this is the only acknowledgement there is. */
-.stop-line-group-heading:active {
-  background: color-mix(in srgb, var(--heading-tint) 15%, var(--surface));
-  transition-duration: 0s;
+.stop-line-group-heading:active > .line-badge {
+  opacity: 0.75;
 }
 
 /* ---------- Network ----------
