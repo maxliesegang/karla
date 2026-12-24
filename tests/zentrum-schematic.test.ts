@@ -4,6 +4,7 @@ import type { StopEvent, StopEventBoard, Call } from "../src/data/transit-types.
 import { isZentrumStop, zentrumStopIds } from "../src/data/zentrum-stops.ts";
 import {
   type ZentrumSchematicReading,
+  ZENTRUM_VEHICLE_MARK_LANES,
   buildZentrumSchematicReading,
   createZentrumSchematicDrawer,
   createZentrumSchematicReader,
@@ -18,6 +19,7 @@ import {
 } from "../src/lib/zentrum-schematic-plan.ts";
 import {
   getZentrumSchematicVehiclePathPlacement,
+  trailZentrumSchematicVehiclePath,
   getZentrumSchematicLinePathData,
   getZentrumSchematicVehiclePathData,
   reverseZentrumSchematicCorridorPath,
@@ -960,6 +962,67 @@ test("places a vehicle on the link its timings put it on, and keeps its directio
     vehicle?.angle,
     (Math.atan2(vehicle.to.y - vehicle.from.y, vehicle.to.x - vehicle.from.x) * 180) / Math.PI,
   );
+});
+
+test("stands opposing marks at one stop on their lane, either side of it", () => {
+  const stops = [
+    ["kronenplatz", "de:08212:1002"],
+    ["marktplatz", "de:08212:1003"],
+    ["europaplatz", "de:08212:37"],
+  ] as const;
+  const journeyAlong = (id: string, order: readonly (readonly [string, string])[]) =>
+    stopEvent(
+      "S1",
+      order.map(([stopPlaceId, stopPointId], index) => ({
+        ...call(stopPlaceId, stopPointId),
+        timetabledArrivalTime: `2026-09-04T12:0${index * 2}:00+02:00`,
+        timetabledDepartureTime: `2026-09-04T12:0${index * 2 + 1}:00+02:00`,
+        delayMinutes: 0,
+      })),
+      { id, datedJourneyId: id, delayMinutes: 0 },
+    );
+  const west = journeyAlong("west", stops);
+  const east = journeyAlong("east", [...stops].reverse());
+  const reading = buildZentrumSchematicReading(drawn([board(east), board(west)]));
+  const vehicles = getZentrumSchematicVehicles(
+    reading,
+    [east, west],
+    Date.parse("2026-09-04T12:02:30+02:00"),
+    createDatedJourneyMotions(),
+  );
+
+  assert.equal(vehicles.length, 2);
+  const [a, b] = vehicles.map(({ markPath, progress }) =>
+    getZentrumSchematicVehiclePathPlacement(markPath, progress),
+  );
+  assert.ok(
+    Math.hypot(a.x - b.x, a.y - b.y) > reading.trackWidth * ZENTRUM_VEHICLE_MARK_LANES,
+    "more than a mark apart, middle to middle",
+  );
+});
+
+test("trails a ride along its own lane, around a bend and when parked", () => {
+  const bend = {
+    points: [
+      { x: 0, y: 0 },
+      { x: 10, y: 0 },
+      { x: 10, y: 10 },
+    ],
+    steps: [0, 0.5, 1],
+  };
+  const trailed = trailZentrumSchematicVehiclePath(bend, 2, 0);
+  assert.deepEqual(trailed.points, [
+    { x: -2, y: 0 },
+    { x: 0, y: 0 },
+    { x: 8, y: 0 },
+    { x: 10, y: 0 },
+    { x: 10, y: 8 },
+  ]);
+  trailed.steps.forEach((step, index) =>
+    assert.ok(Math.abs(step - [0, 0.1, 0.5, 0.6, 1][index]) < 1e-9),
+  );
+  const parked = trailZentrumSchematicVehiclePath({ points: [{ x: 5, y: 5 }], steps: [0] }, 2, -90);
+  assert.ok(Math.abs(parked.points[0].x - 5) < 1e-9 && Math.abs(parked.points[0].y - 7) < 1e-9);
 });
 
 test("places a vehicle on the nearest occurrence when a route visits a stop twice", () => {

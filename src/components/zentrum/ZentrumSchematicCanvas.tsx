@@ -13,7 +13,11 @@ import {
   toZentrumCanvasDatedJourney,
   toZentrumCanvasTop,
 } from "../../lib/zentrum-plan-canvas";
-import type { ZentrumSchematicReading, ZentrumSchematicVehicle } from "../../lib/zentrum-schematic";
+import {
+  ZENTRUM_VEHICLE_MARK_LANES,
+  type ZentrumSchematicReading,
+  type ZentrumSchematicVehicle,
+} from "../../lib/zentrum-schematic";
 import {
   type ZentrumSchematicLabel,
   placeZentrumSchematicLabels,
@@ -29,7 +33,10 @@ import type { ZentrumPlanOptions } from "../../lib/zentrum-plan-options";
 import type { ZentrumSchematicOverlay } from "../../lib/zentrum-schematic-overlays";
 import type { ZentrumStopTravelTag } from "../../lib/zentrum-stop-view";
 import type { ZentrumLineSignReader } from "./line-sign";
-import { getZentrumVehiclePlaceLabel } from "../../lib/zentrum-presentation";
+import {
+  getZentrumVehiclePlaceLabel,
+  isZentrumVehicleAtStop,
+} from "../../lib/zentrum-presentation";
 import { isMonitoredDatedJourney } from "../../lib/calls";
 import { getVehiclePositionSourceLabel } from "../../lib/vehicle-position-presentation";
 import {
@@ -52,8 +59,12 @@ const getMarkerKey = (vehicle: ZentrumSchematicVehicle): string => vehicle.marke
 const getLinkKey = (vehicle: ZentrumSchematicVehicle): string =>
   getZentrumVehicleLinkKey(vehicle.from.id, vehicle.to.id, vehicle.path);
 
-/** Keyframes at the path's points, so the mark turns the bend the stroke draws. */
+/** Keyframes at the mark path's points, so the mark turns the bend the stroke draws. */
 const getBendProgresses = (mark: ZentrumVehicleMark): readonly number[] =>
+  mark.markPath.steps.slice(1, -1);
+
+/** A lit stretch grows along the ride itself. */
+const getStretchBendProgresses = (mark: ZentrumVehicleMark): readonly number[] =>
   mark.path.steps.slice(1, -1);
 
 /**
@@ -178,7 +189,7 @@ export function ZentrumSchematicCanvas({
     container: canvasRef,
     marks: vehicleMarks,
     geometrySignature,
-    getValue: (mark, progress) => getZentrumVehicleTransform(mark.path, progress),
+    getValue: (mark, progress) => getZentrumVehicleTransform(mark.markPath, progress),
     getBoundaryProgresses: getBendProgresses,
   });
   // Two discovery scans, so a journey one scan misses does not enter again.
@@ -226,7 +237,7 @@ export function ZentrumSchematicCanvas({
     geometrySignature,
     property: "strokeDashoffset",
     getValue: (mark, progress) => getZentrumLitStretchOffset(progress, mark.end),
-    getBoundaryProgresses: getBendProgresses,
+    getBoundaryProgresses: getStretchBendProgresses,
   });
 
   return (
@@ -238,7 +249,9 @@ export function ZentrumSchematicCanvas({
           {
             aspectRatio: `${ZENTRUM_SCHEMATIC_VIEWBOX.width} / ${ZENTRUM_SCHEMATIC_VIEWBOX.height}`,
             width: planWidth === undefined ? `${zoom * 100}%` : `${planWidth}px`,
-            "--zentrum-vehicle-size": toZentrumCanvasDatedJourney(trackWidth * 2.5),
+            "--zentrum-vehicle-length": toZentrumCanvasDatedJourney(
+              trackWidth * ZENTRUM_VEHICLE_MARK_LANES,
+            ),
           } as CSSProperties
         }
       >
@@ -337,7 +350,7 @@ function ZentrumSchematicVehicleMark({
   );
   // One transform in container units for paint and keyframes, so handovers are seamless.
   const style = {
-    transform: getZentrumVehicleTransform(vehicle.path, vehicle.progress),
+    transform: getZentrumVehicleTransform(vehicle.markPath, vehicle.progress),
     "--zentrum-line-color": sign.signColor,
     "--zentrum-vehicle-ink": sign.signInk,
     "--zentrum-line-tone": sign.textTone,
@@ -349,6 +362,7 @@ function ZentrumSchematicVehicleMark({
       className="zentrum-schematic-vehicle"
       data-marker-key={getMarkerKey(vehicle)}
       data-selected={isSelected}
+      data-at-stop={isZentrumVehicleAtStop(vehicle) ? "true" : undefined}
       data-dimmed={dimming === "dimmed" ? "true" : undefined}
       data-departed={dimming === "departed" ? "true" : undefined}
       data-unmonitored={isMonitoredDatedJourney(vehicle.stopEvent) ? undefined : "true"}
@@ -359,7 +373,10 @@ function ZentrumSchematicVehicleMark({
       aria-controls={isSelected ? "zentrum-vehicle-detail" : undefined}
       onClick={() => onSelect(vehicle.id)}
     >
-      <i aria-hidden="true" />
+      {/* Pointing the way it travels: rounded tail, pointed nose. */}
+      <svg aria-hidden="true" viewBox="0 0 36 36">
+        <path d="M9 11.25H21L34.5 18L21 24.75H9A6.75 6.75 0 0 1 9 11.25Z" />
+      </svg>
       {/* The sign the line diagram hangs on its vehicles, with the wait in it. */}
       {countdown && (
         <b className="zentrum-schematic-vehicle-tag" aria-hidden="true">
@@ -438,7 +455,7 @@ const ZentrumSchematicStops = memo(function ZentrumSchematicStops({
                 travel !== undefined ||
                 junctions.has(node.id) ||
                 (selectedLineId !== undefined && isHighlighted))));
-        // The button is the capsule; the name hangs where the placer set it.
+        // The button sits on the main capsule; the name hangs where the placer set it.
         const centre = stopMark
           ? {
               x: (stopMark.main.from.x + stopMark.main.to.x) / 2,
@@ -470,7 +487,27 @@ const ZentrumSchematicStops = memo(function ZentrumSchematicStops({
             aria-pressed={isSelected}
             aria-label={`${node.label}, Linien ${lineIdsAtNode.join(", ")}${travel ? `, mit Linie ${travel.lineId} ${travel.measure === "arrival" ? `in ${travel.minutes} Minuten erreichbar` : `${travel.minutes} Minuten Fahrt`}${travel.waitMinutes === undefined ? "" : `, ab in ${travel.waitMinutes} Minuten`}, ${travel.sourceLabel}` : ""}. ${isSelected ? "Haltestelle schließen" : "Ziele und Abfahrten ab hier"}`}
           >
-            <i aria-hidden="true" />
+            {/* The press area of each capsule, along its whole length. */}
+            {stopMark?.capsules.map(({ from, to }, index) => (
+              <i
+                key={index}
+                aria-hidden="true"
+                style={
+                  {
+                    "--zentrum-capsule-x": toZentrumCanvasDatedJourney(
+                      (from.x + to.x) / 2 - centre.x,
+                    ),
+                    "--zentrum-capsule-y": toZentrumCanvasDatedJourney(
+                      (from.y + to.y) / 2 - centre.y,
+                    ),
+                    "--zentrum-capsule-length": toZentrumCanvasDatedJourney(
+                      Math.hypot(to.x - from.x, to.y - from.y),
+                    ),
+                    "--zentrum-capsule-angle": `${Math.atan2(to.y - from.y, to.x - from.x)}rad`,
+                  } as CSSProperties
+                }
+              />
+            ))}
             <span>
               {/* Minutes before the name, as a timetable prints them. */}
               {travel && (

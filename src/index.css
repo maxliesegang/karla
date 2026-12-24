@@ -1494,14 +1494,12 @@ button.brand:active .brand-mark,
   left: 0;
   top: 0;
   z-index: 4;
-  width: var(--zentrum-vehicle-size);
-  height: var(--zentrum-vehicle-size);
+  width: var(--zentrum-vehicle-length);
+  height: var(--zentrum-vehicle-length);
   padding: 0;
-  border: calc(var(--zentrum-vehicle-size) * 0.12) solid var(--surface);
+  border: 0;
   border-radius: 50%;
-  background: var(--zentrum-line-color);
-  box-shadow: 0 calc(var(--zentrum-vehicle-size) * 0.12) calc(var(--zentrum-vehicle-size) * 0.36)
-    #10201f33;
+  background: none;
   pointer-events: auto;
   cursor: pointer;
 }
@@ -1516,46 +1514,54 @@ button.brand:active .brand-mark,
   transform: translate(-50%, -50%);
   border-radius: 50%;
 }
-/* No call states a prediction: drawn open and dashed, as the line diagram draws it. */
-.zentrum-schematic-vehicle[data-unmonitored="true"] {
-  border: calc(var(--zentrum-vehicle-size) * 0.16) dashed var(--zentrum-line-tone);
-  background: color-mix(in srgb, var(--zentrum-line-color) 18%, var(--surface));
+/* At a stop only the mark itself takes the press, so the capsule before it stays reachable. */
+.zentrum-schematic-vehicle[data-at-stop="true"]::before {
+  width: 100%;
+  height: 100%;
 }
-.zentrum-schematic-vehicle[data-unmonitored="true"] i {
-  border-color: var(--zentrum-line-tone);
+/* An arrow pointing the way the tram travels; the button around it is the hit area. */
+.zentrum-schematic-vehicle svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  transform: rotate(var(--zentrum-vehicle-angle));
+  filter: drop-shadow(0 0.5px 1px #10201f55);
+}
+.zentrum-schematic-vehicle path {
+  fill: var(--zentrum-line-color);
+  stroke: var(--surface);
+  stroke-width: 2.2;
+  stroke-linejoin: round;
+}
+/* No call states a prediction: drawn open and dashed, as the line diagram draws it. */
+.zentrum-schematic-vehicle[data-unmonitored="true"] path {
+  fill: color-mix(in srgb, var(--zentrum-line-color) 18%, var(--surface));
+  stroke: var(--zentrum-line-tone);
+  stroke-dasharray: 3.4 2.2;
 }
 .zentrum-schematic-vehicle[data-selected="true"] {
-  box-shadow: 0 0 0 calc(var(--zentrum-vehicle-size) * 0.5)
+  box-shadow: 0 0 0 calc(var(--zentrum-vehicle-length) * 0.25)
     color-mix(in srgb, var(--zentrum-line-color) 28%, transparent);
 }
 .zentrum-schematic-vehicle:hover,
 .zentrum-schematic-vehicle:focus-visible,
 .zentrum-schematic-vehicle[data-selected="true"] {
   z-index: 5;
-  outline: calc(var(--zentrum-vehicle-size) * 0.2) solid var(--ink);
-  outline-offset: calc(var(--zentrum-vehicle-size) * 0.2);
-}
-.zentrum-schematic-vehicle i {
-  position: absolute;
-  inset: 30%;
-  border-top: calc(var(--zentrum-vehicle-size) * 0.12) solid var(--zentrum-vehicle-ink);
-  border-right: calc(var(--zentrum-vehicle-size) * 0.12) solid var(--zentrum-vehicle-ink);
-  transform: rotate(calc(var(--zentrum-vehicle-angle) + 45deg));
+  outline: 2px solid var(--ink);
+  outline-offset: calc(var(--zentrum-vehicle-length) * 0.1);
 }
 /* Plan option "Bahnen", "Fein": a mark in its line's colour is lost on that colour in a bundle. A
    wider white gap sets it off without an outline or a shadow, which made marks read as stickers;
    the network gives up a little colour while nothing is opened, so the marks carry the most. */
-.zentrum-schematic[data-vehicle-marks="fine"] .zentrum-schematic-vehicle {
-  width: calc(var(--zentrum-vehicle-size) * 1.15);
-  height: calc(var(--zentrum-vehicle-size) * 1.15);
+.zentrum-schematic[data-vehicle-marks="fine"] .zentrum-schematic-vehicle svg {
+  filter: none;
 }
 .zentrum-schematic[data-vehicle-marks="fine"]
-  .zentrum-schematic-vehicle:not([data-unmonitored="true"]) {
-  border: calc(var(--zentrum-vehicle-size) * 0.16) solid var(--surface);
-}
-.zentrum-schematic[data-vehicle-marks="fine"]
-  .zentrum-schematic-vehicle:not([data-selected="true"]) {
-  box-shadow: none;
+  .zentrum-schematic-vehicle:not([data-unmonitored="true"])
+  path {
+  stroke-width: 3;
 }
 .zentrum-schematic[data-vehicle-marks="fine"][data-following="false"][data-has-stop="false"]
   .zentrum-schematic-network-track-color:not([data-trace]):not([data-unlit-style]) {
@@ -1954,9 +1960,16 @@ button.brand:active .brand-mark,
 .zentrum-schematic-stop[data-muted="true"] {
   opacity: 0.42;
 }
+/* One per capsule, as long as it is and thick enough to press. */
 .zentrum-schematic-stop i {
+  --zentrum-capsule-press: max(24px, 1cqw);
   position: absolute;
-  inset: 0;
+  left: calc(50% + var(--zentrum-capsule-x));
+  top: calc(50% + var(--zentrum-capsule-y));
+  width: calc(var(--zentrum-capsule-length) + var(--zentrum-capsule-press));
+  height: var(--zentrum-capsule-press);
+  border-radius: 999px;
+  transform: translate(-50%, -50%) rotate(var(--zentrum-capsule-angle));
 }
 /* A name is set against its anchor from the side the placer chose: beside it, centred on the axis
    it does not move along. */

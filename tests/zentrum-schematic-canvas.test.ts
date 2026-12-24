@@ -197,6 +197,7 @@ for (const atStation of [true, false]) {
       const marks = container.querySelectorAll<HTMLButtonElement>(".zentrum-schematic-vehicle");
       assert.equal(marks.length, 2);
       assert.match(marks[0].title, /nach Fahrplan/);
+      assert.equal(marks[0].dataset.atStop, atStation ? "true" : undefined);
       assert.equal(marks[0].dataset.unmonitored, "true");
       assert.match(marks[1].title, /3 min alt · Aktualisierung fehlgeschlagen/);
       assert.equal(marks[1].dataset.unmonitored, undefined);
@@ -215,7 +216,11 @@ for (const atStation of [true, false]) {
         '.zentrum-schematic-stop[aria-label^="Kronenplatz,"]',
       );
       assert.ok(stop);
-      await act(async () => stop.click());
+      const mark = schematic.stopMarks.find(({ nodeId }) => nodeId === "kronenplatz");
+      const pressAreas = stop.querySelectorAll<HTMLElement>("i");
+      assert.ok(mark && pressAreas.length > 0);
+      assert.equal(pressAreas.length, mark.capsules.length);
+      await act(async () => pressAreas[pressAreas.length - 1].click());
       assert.equal(chosenStop, "kronenplatz");
       assert.deepEqual(
         vehicles.map(({ x, y }) => [x, y]),

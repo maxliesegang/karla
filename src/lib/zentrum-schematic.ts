@@ -54,6 +54,7 @@ import {
   getZentrumSchematicStopStretchKey,
   getZentrumSchematicVehiclePaths,
   joinZentrumSchematicCorridorPaths,
+  trailZentrumSchematicVehiclePath,
   orientZentrumSchematicCorridorPath,
   orientZentrumSchematicStopStretch,
   trimZentrumSchematicCorridorPath,
@@ -62,6 +63,7 @@ import {
 } from "./zentrum-schematic-paths";
 import { getTrackBandOffsetByEdgeId, getTrackIdsByEdgeId } from "./zentrum-schematic-lanes";
 import {
+  ZENTRUM_SCHEMATIC_STOP_CAPSULE_WIDTH,
   getZentrumSchematicStopMarks,
   type ZentrumSchematicStopMark,
 } from "./zentrum-schematic-stops";
@@ -89,11 +91,20 @@ export type ZentrumSchematicVehicle = {
    * The stretch of its line's lane the mark follows, turned the way this dated journey travels it.
    */
   path: ZentrumSchematicVehiclePath;
+  /** Where the mark's middle is drawn: behind `path`, so its nose stops short of the capsule. */
+  markPath: ZentrumSchematicVehiclePath;
   /** Only travelled motion is animated as a journey; a placement is painted where it belongs. */
   motion: DatedJourneyPlacementMotion;
   /** The curve the mark is animated along between ticks, where the placement planned one. */
   trajectory?: DatedJourneySegmentTrajectory;
 };
+
+/** A mark's length in lane widths, white gap included. */
+export const ZENTRUM_VEHICLE_MARK_LANES = 3.6;
+
+/** How far a mark's middle trails its position: opposing trams stand either side of a capsule. */
+const ZENTRUM_VEHICLE_TRAIL_LANES =
+  (ZENTRUM_VEHICLE_MARK_LANES + ZENTRUM_SCHEMATIC_STOP_CAPSULE_WIDTH) / 2;
 
 /** One drawn stop ahead of a vehicle, as its journey states it. */
 export type ZentrumSchematicAheadStop = {
@@ -1186,6 +1197,13 @@ export function getZentrumSchematicVehicles(
         crossingBehind,
       });
       const placement = getZentrumSchematicVehiclePathPlacement(path, progress);
+      const heading =
+        placement.angle ?? getVehicleHeadingAngle(reading, { stopEvent, leaving, entering });
+      const markPath = trailZentrumSchematicVehiclePath(
+        path,
+        reading.trackWidth * ZENTRUM_VEHICLE_TRAIL_LANES,
+        heading,
+      );
       return {
         id: getDatedJourneyMarkKey(stopEvent),
         stopEvent,
@@ -1203,11 +1221,12 @@ export function getZentrumSchematicVehicles(
           path,
         ),
         path,
+        markPath,
         motion,
         trajectory,
         x: placement.x,
         y: placement.y,
-        angle: placement.angle ?? getVehicleHeadingAngle(reading, { stopEvent, leaving, entering }),
+        angle: getZentrumSchematicVehiclePathPlacement(markPath, progress).angle ?? heading,
       };
     },
   );
