@@ -20,6 +20,7 @@ jobs:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -55,6 +56,6 @@ jobs:
             mirror --reverse --delete --verbose site/ ./"
       - name: Check the deployed proxy
         run: |
-          curl -fsS 'https://karla.app.liesegang.info/api/stop-events.php?stop=de:08212:37&rows=1' | grep -q '<trias:StopEventResult>'
-          curl -fsS 'https://karla.app.liesegang.info/api/stop-events.php?stop=de:08111:6115&rows=1&lines=ddb:920S1:D:H:j26' | grep -q '<trias:Trias'
+          curl -fsS --retry 5 --retry-delay 5 --max-time 20 'https://karla.app.liesegang.info/api/stop-events.php?stop=de:08212:37&rows=1' | grep -q '<trias:StopEventResult>'
+          curl -fsS --retry 5 --retry-delay 5 --max-time 20 'https://karla.app.liesegang.info/api/stop-events.php?stop=de:08111:6115&rows=1&lines=ddb:920S1:D:H:j26' | grep -q '<trias:Trias'
           test "$(curl -s -o /dev/null -w '%{http_code}' https://karla.app.liesegang.info/lib/trias.php)" = 403
