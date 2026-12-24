@@ -1054,7 +1054,7 @@ button.brand:active .brand-mark,
   align-items: center;
   justify-content: space-between;
   gap: 16px;
-  padding: 14px 4px;
+  padding: 14px 0;
   border-bottom: 1px solid var(--line);
 }
 .settings-row-text {
@@ -1118,12 +1118,12 @@ button.brand:active .brand-mark,
   transform: translateX(20px);
 }
 .settings-footnote {
-  margin: 10px 4px 0;
+  margin: 10px 0 0;
   color: var(--ink-soft);
   font-size: 12px;
 }
 .settings-about {
-  margin: 18px 4px 0;
+  margin: 18px 0 0;
   color: var(--ink-soft);
   font-size: 12px;
 }
@@ -5210,7 +5210,7 @@ button.line-diagram-bundle-option:focus-visible {
 /* First band sits straight under the page's heading; later ones keep a breath above the rows
    they close — and the row before a band closes on the band's own hairline, not on two. */
 .network-line-group + .network-line-group .network-group-heading {
-  padding-top: 4px;
+  padding-top: 24px;
 }
 .network-line-group:not(:last-child) .network-group-lines > button:last-child {
   border-bottom: 0;
