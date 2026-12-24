@@ -3971,10 +3971,21 @@ button.line-diagram-signs {
   outline-offset: 1px;
   border-radius: 6px;
 }
-.line-diagram-stop:hover,
 .line-diagram-stop.current {
   --line-diagram-ring: var(--surface-3);
   background: var(--surface-3);
+}
+/* Two rows of one stop read as one surface, noted once. */
+.line-diagram-stop.current:has(+ .current) {
+  border-end-start-radius: 0;
+  border-end-end-radius: 0;
+}
+.line-diagram-stop.current + .current {
+  border-start-start-radius: 0;
+  border-start-end-radius: 0;
+}
+.line-diagram-stop.current + .current .line-diagram-current-note {
+  display: none;
 }
 .line-diagram-stop.terminus-start,
 .line-diagram-stop.terminus-end {
@@ -3986,11 +3997,16 @@ button.line-diagram-signs {
 .line-diagram-stop.terminus-end {
   border-radius: 10px;
 }
-.line-diagram-stop.terminus-start:hover,
 .line-diagram-stop.terminus-start.current,
-.line-diagram-stop.terminus-end:hover,
 .line-diagram-stop.terminus-end.current {
   background: var(--surface-3);
+}
+/* Lighter than the current stop, so pointing at a row does not read as choosing it. */
+@media (hover: hover) and (pointer: fine) {
+  .line-diagram-stop:not(.current):hover {
+    --line-diagram-ring: color-mix(in srgb, var(--surface-3) 50%, var(--surface-2));
+    background: var(--line-diagram-ring);
+  }
 }
 
 /* The way into the ride: the one control in this header that starts something rather than saying
@@ -4540,6 +4556,19 @@ button.line-diagram-bundle-option:focus-visible {
   transform: translateX(-50%);
   background: var(--line-color);
 }
+/* The stretch a chosen journey has run, faded up to the last stop it left. The journey runs up
+   the diagram, so that row is split at its node. */
+.line-diagram-stop.past-call .line-diagram-track::before {
+  --line-diagram-passed: color-mix(in srgb, var(--line-color) 38%, var(--surface-2));
+  background: linear-gradient(var(--line-color) 50%, var(--line-diagram-passed) 50%);
+}
+.line-diagram-stop.past-call.terminus-end .line-diagram-track::before {
+  background: var(--line-color);
+}
+.line-diagram-stop.past-call + .past-call .line-diagram-track::before,
+.line-diagram-stop.past-call.terminus-start .line-diagram-track::before {
+  background: var(--line-diagram-passed);
+}
 /* The line ends where its last stop is, not where the row happens to end. Written against the
    terminus classes rather than :first-child/:last-child: the vehicle layer is the list's last
    child, so the end of the line would never have matched. */
@@ -5048,18 +5077,13 @@ button.line-diagram-bundle-option:focus-visible {
   color: var(--ink-soft);
   text-decoration-thickness: 1px;
 }
-.line-diagram-stop.past-call .line-diagram-call-time {
-  opacity: 0.55;
-}
 .line-diagram-stop.past-call .line-diagram-call-time strong {
+  color: var(--ink-soft);
   font-weight: 550;
 }
 .line-diagram-stop.past-call .line-diagram-stop-name strong {
   color: var(--ink-soft);
   font-weight: 500;
-}
-.line-diagram-stop.past-call .line-diagram-stop-name small.line-diagram-stop-place {
-  opacity: 0.7;
 }
 .line-diagram-stop.past-call.current .line-diagram-stop-name strong {
   color: var(--ink);
