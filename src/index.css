@@ -6551,3 +6551,31 @@ button.line-diagram-bundle-option:focus-visible {
   font-size: 11px;
   pointer-events: none;
 }
+
+/* Fingers get 44px at every width; a tablet beside a diagram has the wide layout's small controls. */
+@media (pointer: coarse) {
+  .app-shell:not(.station-board-mode) .departure-board-order-control button {
+    min-height: 40px;
+    padding-inline: 14px;
+  }
+  .app-shell:not(.station-board-mode) .departure-board-save {
+    min-width: 44px;
+    min-height: 44px;
+  }
+  .departure-board-heading-actions .chip-action,
+  .departure-board-place-bar button {
+    min-height: 44px;
+  }
+  .departure-board-place-bar button {
+    padding-inline: 14px;
+  }
+  /* The targets grow into the space around the words, which stay where they are. */
+  .departure-board-part-control {
+    gap: 0;
+    margin: -6px -10px;
+  }
+  .departure-board-part-control button {
+    min-height: 44px;
+    padding-inline: 10px;
+  }
+}
