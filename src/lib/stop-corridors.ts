@@ -10,8 +10,14 @@ import {
   type PlaceLineFamilies,
   type StopServiceCorridorPlace,
 } from "./stop-corridor-way";
+import { network } from "../networks/network";
 import { compareGermanNames } from "./text";
-import { findFirstCallBeyondStop, getCallKey, getCommonCallPrefix } from "./calls";
+import {
+  findFirstCallBeyondStop,
+  getCallKey,
+  getCommonCallPrefix,
+  getVisitedStopKeys,
+} from "./calls";
 
 /** Journeys that leave the current stop over the same first timetabled link. */
 export type StopServiceCorridor = {
@@ -28,6 +34,11 @@ export type StopServiceCorridor = {
   places: StopServiceCorridorPlace[];
   /** The journeys' headsigns, in board order. */
   destinations: string[];
+  /**
+   * By row id, where a journey ends when the heading does not say so: `nur bis …` for a short
+   * working, else its headsign. Journeys to the heading's farthest end have none.
+   */
+  destinationNoteById: ReadonlyMap<string, string>;
   stopEvents: StopEvent[];
   hasObservedTopology: boolean;
   /**
@@ -47,6 +58,8 @@ export type StopServiceCorridorLineGroup = {
 type StopCorridorDraft = {
   stopEvents: StopEvent[];
   sequences: (readonly Call[])[];
+  /** Each fully matched journey's route, by row id. */
+  routeById: Map<string, readonly Call[]>;
   /** The call every journey leaves this stop by: the corridor's identity. */
   firstCall: Call | undefined;
   /** Journeys matched over their full remaining route. */
@@ -66,6 +79,39 @@ type CorridorNamingKnowledge = {
   lineFamilyId: string;
 };
 
+const VIA_PATTERN = /\s+(?:über|ü\.)\s.*$/;
+
+/** Where the headsign says the journey ends, without the home municipality and the way there. */
+const getHeadsign = ({ destinationText }: StopEvent): string =>
+  destinationText.replace(network.home.stopNamePrefix, "").replace(VIA_PATTERN, "");
+
+/** The notes for a corridor whose heading states `places`, or only `directionLabel` without them. */
+function getDestinationNotes(
+  { stopEvents, routeById }: Pick<StopCorridorDraft, "stopEvents" | "routeById">,
+  directionLabel: string,
+  places: readonly StopServiceCorridorPlace[],
+): Map<string, string> {
+  const farthestLabel = getCorridorTermini(places).at(-1)?.label ?? directionLabel;
+  // With places, every known route is a prefix of the longest, so its length says how far it runs.
+  const lengthById = new Map(
+    places.length > 0
+      ? [...routeById].map(([id, route]) => [id, getVisitedStopKeys(route).length] as const)
+      : [],
+  );
+  const farthestLength = Math.max(0, ...lengthById.values());
+
+  const notes = new Map<string, string>();
+  for (const stopEvent of stopEvents) {
+    const { id } = stopEvent;
+    const headsign = getHeadsign(stopEvent);
+    const length = lengthById.get(id);
+    if (length === farthestLength) continue;
+    if (length !== undefined) notes.set(id, `nur bis ${headsign}`);
+    else if (headsign !== farthestLabel) notes.set(id, headsign);
+  }
+  return notes;
+}
+
 function nameStopCorridor(
   id: string,
   draft: StopCorridorDraft,
@@ -76,16 +122,26 @@ function nameStopCorridor(
     ...new Set(draft.stopEvents.map(({ destinationText: destination }) => destination)),
   ];
   const sharedCall = getCommonCallPrefix(draft.sequences).at(-1);
-  const places = getCorridorWayPlaces(draft.sequences, knowledge);
+  const headsignByRoute = new Map(
+    draft.stopEvents.flatMap((stopEvent) => {
+      const route = draft.routeById.get(stopEvent.id);
+      return route ? [[route, getHeadsign(stopEvent)] as const] : [];
+    }),
+  );
+  const places = getCorridorWayPlaces(draft.sequences, { ...knowledge, headsignByRoute });
   // The nearest end names the direction.
   const nearestPlace = getCorridorTermini(places)[0]?.label;
+  const directionLabel =
+    nearestPlace ??
+    (sharedCall
+      ? getCallDirectionLabel(sharedCall, boardPlaceName)
+      : getHeadsign(draft.stopEvents[0]));
 
   return {
     id,
-    directionLabel:
-      nearestPlace ??
-      (sharedCall ? getCallDirectionLabel(sharedCall, boardPlaceName) : destinations[0]),
+    directionLabel,
     places,
+    destinationNoteById: getDestinationNotes(draft, directionLabel, places),
     partingLabel: draft.firstCall?.stopName || undefined,
     destinations,
     stopEvents: draft.stopEvents,
@@ -114,15 +170,21 @@ function resolveCollidingLabels(corridors: readonly NamedStopCorridor[]): StopSe
   const countByLabel = new Map<string, number>();
   for (const key of labelKeys) countByLabel.set(key, (countByLabel.get(key) ?? 0) + 1);
 
-  return corridors.map(({ partingLabel, ...corridor }, index) =>
-    countByLabel.get(labelKeys[index]) === 1
-      ? corridor
-      : {
-          ...corridor,
-          directionLabel: partingLabel ?? corridor.directionLabel,
-          places: [],
-        },
-  );
+  return corridors.map(({ partingLabel, ...corridor }, index) => {
+    if (countByLabel.get(labelKeys[index]) === 1) return corridor;
+    const directionLabel = partingLabel ?? corridor.directionLabel;
+    return {
+      ...corridor,
+      directionLabel,
+      places: [],
+      // The heading no longer names an end, so every journey states its own.
+      destinationNoteById: getDestinationNotes(
+        { stopEvents: corridor.stopEvents, routeById: new Map() },
+        directionLabel,
+        [],
+      ),
+    };
+  });
 }
 
 /**
@@ -167,13 +229,16 @@ export function getStopServiceCorridorLineGroups(
     const corridor = group.corridors.get(corridorId) ?? {
       stopEvents: [],
       sequences: [],
+      routeById: new Map(),
       firstCall: firstObservedStop,
       fullRoutes: 0,
       hasObservedTopology: Boolean(firstObservedStop),
     };
     corridor.stopEvents.push(stopEvent);
-    if (match?.hasFullRoute) {
+    // A round trip ends where it began, so its headsign names the direction.
+    if (match?.hasFullRoute && match.calls.at(-1)?.stopPlaceId !== patterns.stopId) {
       corridor.sequences.push(match.calls);
+      corridor.routeById.set(stopEvent.id, match.calls);
       corridor.fullRoutes += 1;
     }
     group.corridors.set(corridorId, corridor);

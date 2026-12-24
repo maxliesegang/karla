@@ -1,4 +1,5 @@
 import type { Call } from "../data/transit-types";
+import { network } from "../networks/network";
 import { getDistanceMeters } from "./geo";
 import { getBaseName } from "./stop-naming";
 import { getVisitedStopKeys, getCallSequenceKey } from "./calls";
@@ -51,6 +52,8 @@ export type CorridorWayKnowledge = {
   /** The board's municipality, whose places say nothing about the way out. */
   boardPlaceName: string | undefined;
   lineFamiliesByPlace: PlaceLineFamilies;
+  /** Each route's published headsign, which names an end in the home municipality. */
+  headsignByRoute: ReadonlyMap<readonly Call[], string>;
   /** The corridor line's own family, which is no connection to itself. */
   lineFamilyId: string;
 };
@@ -64,19 +67,34 @@ export function getCallDirectionLabel(call: Call, boardPlaceName: string | undef
   return placeName && placeName !== boardPlaceName ? placeName : call.stopName;
 }
 
+/** Whether the call is in the home municipality, whose many ends its name cannot tell apart. */
+const isInHomeMunicipality = ({ placeName }: Call): boolean =>
+  placeName !== undefined && getBaseName(placeName) === network.home.placeName;
+
 /** The corridor's ends in route order: what a rider picks between. */
 export const getCorridorTermini = (
   places: readonly StopServiceCorridorPlace[],
 ): StopServiceCorridorPlace[] => places.filter(({ isTerminus }) => isTerminus);
 
-/** The way after the least prominent places between the ends stand down; ends never do. */
+/**
+ * The way as a row draws it: its nearest and farthest end, and the places between that have not
+ * stood down, least prominent first. Ends in between are stated by the journeys that turn there.
+ */
 export function getShownCorridorPlaces(
   places: readonly StopServiceCorridorPlace[],
   standDownCount: number,
 ): StopServiceCorridorPlace[] {
-  const wayPlaceCount = places.length - getCorridorTermini(places).length;
-  const kept = Math.max(0, wayPlaceCount - standDownCount);
-  return places.filter((place) => place.isTerminus || (place.rank ?? 0) < kept);
+  const termini = getCorridorTermini(places);
+  const nearest = termini[0];
+  const farthest = termini.at(-1);
+  // A way that ends where it first turned back needs the end between to make sense.
+  const statesEveryEnd = nearest?.label === farthest?.label;
+  const kept = Math.max(0, places.length - termini.length - standDownCount);
+  return places.filter((place) =>
+    place.isTerminus
+      ? statesEveryEnd || place === nearest || place === farthest
+      : (place.rank ?? 0) < kept,
+  );
 }
 
 type WayEvent = StopServiceCorridorPlace & { index: number };
@@ -107,7 +125,7 @@ function findContinuationRoutes(
 /** Where each route turns back; two ends in one place both stay. */
 function findTerminusEvents(
   routes: readonly (readonly Call[])[],
-  boardPlaceName: string | undefined,
+  { boardPlaceName, headsignByRoute }: CorridorWayKnowledge,
 ): WayEvent[] {
   return routes.flatMap((route) => {
     const terminus = route.at(-1);
@@ -115,7 +133,9 @@ function findTerminusEvents(
     return [
       {
         index: route.length - 1,
-        label: getCallDirectionLabel(terminus, boardPlaceName),
+        label:
+          (isInHomeMunicipality(terminus) && headsignByRoute.get(route)) ||
+          getCallDirectionLabel(terminus, boardPlaceName),
         isTerminus: true,
       },
     ];
@@ -128,7 +148,8 @@ function findTerminusEvents(
  */
 function findWayPlaceEvents(
   longest: readonly Call[],
-  terminusLabels: ReadonlySet<string>,
+  /** The ends' labels and places, which the way does not state again. */
+  endNames: ReadonlySet<string>,
   { boardPlaceName, lineFamiliesByPlace, lineFamilyId }: CorridorWayKnowledge,
 ): WayEvent[] {
   const sightingsByPlace = new Map<
@@ -137,7 +158,7 @@ function findWayPlaceEvents(
   >();
   for (const [index, call] of longest.entries()) {
     const placeName = call.placeName && getBaseName(call.placeName);
-    if (!placeName || placeName === boardPlaceName || terminusLabels.has(placeName)) continue;
+    if (!placeName || placeName === boardPlaceName || endNames.has(placeName)) continue;
     const seen = sightingsByPlace.get(placeName);
     if (seen) seen.count += 1;
     else sightingsByPlace.set(placeName, { count: 1, firstIndex: index, here: call });
@@ -170,9 +191,12 @@ export function getCorridorWayPlaces(
   const longest = routes?.at(-1);
   if (!routes || !longest) return [];
 
-  const terminusEvents = findTerminusEvents(routes, knowledge.boardPlaceName);
-  const terminusLabels = new Set(terminusEvents.map(({ label }) => label));
-  const events = [...terminusEvents, ...findWayPlaceEvents(longest, terminusLabels, knowledge)];
+  const terminusEvents = findTerminusEvents(routes, knowledge);
+  const endNames = new Set([
+    ...terminusEvents.map(({ label }) => label),
+    ...routes.flatMap((route) => getBaseName(route.at(-1)?.placeName ?? "") || []),
+  ]);
+  const events = [...terminusEvents, ...findWayPlaceEvents(longest, endNames, knowledge)];
   events.sort((first, second) => first.index - second.index);
 
   const places: StopServiceCorridorPlace[] = [];

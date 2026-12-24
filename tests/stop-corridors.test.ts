@@ -3,6 +3,7 @@ import test from "node:test";
 import type { StopEvent, Call } from "../src/data/transit-types.ts";
 import { updateStopCorridorPatterns } from "../src/lib/stop-corridor-patterns.ts";
 import { getStopServiceCorridorLineGroups } from "../src/lib/stop-corridors.ts";
+import { getShownCorridorPlaces } from "../src/lib/stop-corridor-way.ts";
 import { createStopEvent } from "./support/fixtures.ts";
 
 function stopEvent(
@@ -1218,4 +1219,98 @@ test("another operator's line of a KVV line's name is its own group, after KVV's
       ["ICE 377@ddb:98012", "ICE 377"],
     ],
   );
+});
+
+test("a journey states its end only where the heading does not", () => {
+  const through = stopEvent({
+    id: "through",
+    destinationText: "Spöck",
+    calls: calls("Europaplatz", "Marktplatz", "Reitschulschlag", "Spöck Schule"),
+  });
+  const short = stopEvent({
+    id: "short",
+    destinationText: "Reitschulschlag",
+    calls: calls("Europaplatz", "Marktplatz", "Reitschulschlag"),
+  });
+  const [corridor] = groupsAt("europaplatz", [through, short], [through, short])[0].corridors;
+  // "Spöck" is the heading's "Spöck Schule" in the headsign's words.
+  assert.deepEqual([...corridor.destinationNoteById], [["short", "nur bis Reitschulschlag"]]);
+});
+
+test("journeys to parting ends, or matched over the first link alone, state their headsigns", () => {
+  const seen = stopEvent({
+    id: "seen",
+    lineRef: "dir",
+    destinationText: "Durlach",
+    calls: calls("Europaplatz", "Marktplatz", "Durlach"),
+  });
+  const other = stopEvent({
+    id: "other",
+    lineRef: "dir",
+    destinationText: "Rintheim",
+    calls: calls("Europaplatz", "Marktplatz", "Rintheim"),
+  });
+  const unseen = stopEvent({ id: "unseen", lineRef: "dir", destinationText: "Hagsfeld" });
+
+  const [parting] = groupsAt("europaplatz", [seen, other], [seen, other])[0].corridors;
+  assert.deepEqual([...parting.destinationNoteById.values()], ["Durlach", "Rintheim"]);
+  const [partly] = groupsAt("europaplatz", [seen, unseen], [seen])[0].corridors;
+  assert.deepEqual([...partly.destinationNoteById], [["unseen", "Hagsfeld"]]);
+});
+
+test("a round trip is named by its headsign, not by the stop it returns to", () => {
+  const loop = stopEvent({
+    id: "loop",
+    lineId: "47",
+    destinationText: "Stupferich",
+    calls: calls("Hauptbahnhof", "Stupferich", "Hauptbahnhof"),
+    boardingStopPlaceId: "hauptbahnhof",
+  });
+  const [corridor] = groupsAt("hauptbahnhof", [loop], [loop])[0].corridors;
+  assert.equal(corridor.directionLabel, "Stupferich");
+  assert.deepEqual([...corridor.destinationNoteById], []);
+});
+
+test("an end in the home municipality is named by its headsign, observed or not", () => {
+  const inbound = stopEvent({
+    id: "inbound",
+    lineId: "S4",
+    destinationText: "Karlsruhe Albtalbahnhof über Marktplatz",
+    boardingStopPlaceId: "durlach-bahnhof",
+    calls: [
+      {
+        stopName: "Bahnhof",
+        stopPlaceId: "durlach-bahnhof",
+        isThisCall: true,
+        placeName: "Durlach",
+      },
+      { stopName: "Tullastraße", stopPlaceId: "tullastrasse", placeName: "Karlsruhe" },
+      { stopName: "Marktplatz", stopPlaceId: "marktplatz", placeName: "Karlsruhe" },
+      { stopName: "Albtalbahnhof (Wende)", stopPlaceId: "wende", placeName: "Karlsruhe" },
+    ],
+  });
+  const read = groupsAt("durlach-bahnhof", [inbound], [inbound])[0].corridors[0];
+  assert.deepEqual(
+    read.places.map(({ label }) => label),
+    ["Albtalbahnhof"],
+  );
+  const unread = groupsAt("durlach-bahnhof", [inbound])[0].corridors[0];
+  assert.equal(unread.directionLabel, "Albtalbahnhof");
+});
+
+test("a row draws the nearest and the farthest end, not the ends between", () => {
+  const end = (label: string) => ({ label, isTerminus: true });
+  const labels = (...places: Parameters<typeof getShownCorridorPlaces>[0]) =>
+    getShownCorridorPlaces(places, 0).map(({ label }) => label);
+  assert.deepEqual(labels(end("Berghausen"), end("Söllingen"), end("Pforzheim")), [
+    "Berghausen",
+    "Pforzheim",
+  ]);
+  assert.deepEqual(labels(end("Berghausen")), ["Berghausen"]);
+  // A way returning to its first end keeps the one between.
+  assert.deepEqual(labels(end("Ettlingen"), end("Malsch"), end("Ettlingen")), [
+    "Ettlingen",
+    "Malsch",
+    "Ettlingen",
+  ]);
 });
