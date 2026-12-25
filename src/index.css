@@ -1638,7 +1638,7 @@ button.brand:active .brand-mark,
    wider white gap sets it off without an outline or a shadow, which made marks read as stickers;
    the network gives up a little colour while nothing is opened, so the marks carry the most. */
 .zentrum-schematic[data-vehicle-marks="fine"][data-following="false"][data-has-stop="false"]
-.zentrum-schematic-network-track-color:not([data-trace]):not([data-unlit-style]) {
+  .zentrum-schematic-network-track-color:not([data-trace]):not([data-unlit-style]) {
   stroke: color-mix(in srgb, var(--zentrum-line-color) 70%, var(--surface));
 }
 .zentrum-schematic[data-vehicle-marks="fine"][data-following="false"][data-has-stop="false"]

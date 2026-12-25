@@ -18,9 +18,7 @@ export function useTransitNetwork(observedNetwork: ObservedNetwork): TransitNetw
 
 /** A provider lookup's outcome; a failed read is not "no such stop". */
 type RemoteStopResolution =
-  | { status: "found"; stop: StopPlace }
-  | { status: "missing" }
-  | { status: "failed" };
+  { status: "found"; stop: StopPlace } | { status: "missing" } | { status: "failed" };
 
 const resolveRemoteTransitStop = (stopId: string): Promise<RemoteStopResolution> =>
   transitSource.resolveStop(stopId).then(

@@ -6,7 +6,13 @@
     "useIgnoreFile": true
   },
   "files": {
-    "includes": ["**", "!**/*.tsbuildinfo", "!package-lock.json", "!src/networks/*/generated/**"]
+    "includes": [
+      "**",
+      "!**/*.tsbuildinfo",
+      "!package-lock.json",
+      "!**/*.md",
+      "!src/networks/*/generated/**"
+    ]
   },
   "formatter": {
     "enabled": true,

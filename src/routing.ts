@@ -19,13 +19,7 @@ import {
 import type { StopEvent } from "./data/transit-types";
 
 export type RouteView =
-  | "home"
-  | "experiment"
-  | "stop"
-  | "network"
-  | "nearby"
-  | "settings"
-  | "saved";
+  "home" | "experiment" | "stop" | "network" | "nearby" | "settings" | "saved";
 
 /**
  * The panel shown. A stop with a line selected shows the line diagram, which has no address of its
