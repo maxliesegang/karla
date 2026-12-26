@@ -1,12 +1,10 @@
 # TRIAS API reference
 
-The TRIAS 1.2 interface (VDV-431) as observed with KARLA's access, and how the app reads it.
-Network-specific facts are in [networks/](./networks/).
+How the TRIAS 1.2 interface (VDV-431) behaves with KARLA's access, and how the app reads it. Facts
+about one network are in [networks/](networks/).
 
-> [!IMPORTANT]
-> An empirical reference, measured 15–26 October 2026 with `npm run probe:trias` and hand-written
-> requests, and NVBW's access side by side on 29 October 2026. Re-verify before building on a
-> behaviour.
+Measured 15–29 October 2026 unless dated otherwise. Check a behaviour again before building on it,
+starting with `npm run probe:trias`.
 
 ## Access
 
@@ -34,8 +32,7 @@ MobiData BW (NVBW) grants a second access to the statewide EFA. Nothing reads it
 POST https://efa-bw.de/trias
 ```
 
-- Its ref is `TRIAS_BW_REQUESTOR_REF` in `.env.local`. NVBW's terms forbid passing it on, so it
-  too stays out of the client.
+- Its ref is `TRIAS_BW_REQUESTOR_REF` in `.env.local`. NVBW's terms forbid passing it on.
 - NVBW's factsheet lists `TripRequest`, `RefineRequest` and `FaresRequest` beside the requests
   below, and seven days of past timetables ([dataset](https://www.mobidata-bw.de/dataset/trias)).
 - The `OPTIONS` preflight is answered `200` with `Access-Control-Allow-Origin: *`.
@@ -44,8 +41,8 @@ Measured against KARLA's access with the same requests:
 
 - **Journey codes differ.** One journey, with the same times and predictions, is
   `kvv:21004:E:H:s26:1537` on KARLA's access and `kvv:21004:E:H:s26:1151` on NVBW's. A
-  `TripInfoRequest` with the other access's `JourneyRef` answers no calls. Line refs, stop points
-  and `OperatingDayRef` agree. **One dated journey cannot be read from both.**
+  `TripInfoRequest` with the other access's `JourneyRef` answers no calls, so one dated journey
+  cannot be read from both. Line refs, stop points and `OperatingDayRef` agree.
 - **DB's copies of KVV's S-Bahn.** Boards add `ddb:920S1`, `ddb:92S11` and `ddb:920S2` rows
   beside KVV's S1, S11 and S2, at the same timetabled times, at the stop rather than a bay
   (`de:08212:37`), without a prediction: 7 of 40 rows at Europaplatz.
@@ -90,7 +87,7 @@ Measured against KARLA's access with the same requests:
   the name carries the town as each pool spells it: `Stuttgart Hauptbahnhof`, `Weinheim,
   Hauptbahnhof`, `Frankfurt (Main) Südbahnhof`, `Halle(Saale)Hbf`, `Baden-Baden` for its station,
   bare `Bern`. A name search states it: `LocalityRef` `8231000:14` (municipality key, then
-  district) and the town as `LocationName` (`Pforzheim`). Checked 2026-11-01.
+  district) and the town as `LocationName` (`Pforzheim`).
 - A journey's layover is timed through, not ended and restarted.
 - Response times were 50–250 ms for boards and trip info, 0.3–5 s for location searches.
 
@@ -184,37 +181,23 @@ points (`Tullastraße (44)`) are not listed.
 
 ## How KARLA reads it
 
-`TriasClient` (`src/data/trias-client.ts`) reads boards, dated journeys and stop search through the
-proxy, and `src/data/trias-parsers.ts` decodes them into the feed model (`src/data/feed.ts`):
+`src/data/trias-client.ts` sends the requests and `src/data/trias-parsers.ts` decodes the replies into
+the feed model (`src/data/feed.ts`).
 
-- A stop is its stop-level DHID (`toStopPointId`). A stop place's board reads each of its stop
-  points and joins them (`fetchStopPlaceBoard`); the joined board ends where a full board's rows ran
-  out. A part's board reads its stop point alone.
-- Every pool's rows are read; demand-responsive buses are not. Only the network's pools
-  (`NetworkScope`) are observed, credited to serving directions and completed by coverage reads.
-- Rail is `lightRail` (S-Bahn, rail replacement), `regionalRail` or `longDistanceRail` by its
-  submode. A long-distance train is named by category and number (`ICE 377`, `readTrainName`).
-- `JourneyRef` is the journey; split at its last colon, it gives the line ref. The trip info's
-  answer is matched to it without the timetable period. A dated journey is its `JourneyRef` on
-  its `OperatingDayRef`, which is all a `TripInfoRequest` needs; the asking row's own call is
-  found by stop point and timetabled time.
-- `EstimatedTime` is the prediction; its absence means "nach Fahrplan". An `EstimatedTime` more
-  than three hours ahead is not one, nor one equal to the timetable in `frb:` or `din:`. Delays are
-  the predictions' rounded minutes; times stay to the second, and only `kvv:` and `frb:`
-  predictions count as stated to the second.
-- The network's municipality prefix (`KA `) is removed and the place set to it; other names are
-  kept.
-- `Age` from the proxy advances `ResponseTimestamp`, the feed clock.
-- Calls without a position are placed by `StopRegistry`: at their rail bay (GTFS, by stop and bay
-  code), else at the catalog's stop, else where the stop was registered.
-- A line route is the calls of the dated journey it is addressed through.
-- Boards state no serving lines; `ServingDirections` (`src/data/serving-directions.ts`) credits
-  each dated journey read to every stop it calls at, for six hours, and a whole-stop board names
-  those.
-- Situations are not read: the proxy strips the block. `parseTriasSituations` decodes it from a
-  reply that keeps it.
-
-Responses require well-formed XML, the endpoint's payload and a valid feed timestamp. An invalid
-reading keeps the last complete board with its original age. A rate limit pauses proxy reads until
-`Retry-After` (one minute when absent). `VITE_TRIAS_PROXY_URL` (`src/data/trias-proxy.ts`) points
-the app at another proxy; development reads use Vite's same-origin forwarding to the deployed one.
+- **Stops**: refs are cut to the stop-level DHID. A stop place's board reads each stop point and joins
+  them, ending where a full board's rows ran out.
+- **Rows**: every pool's rows are read except demand-responsive buses. Rail is split by submode into
+  `lightRail`, `regionalRail` and `longDistanceRail`; long-distance trains are named by category and
+  number (`ICE 377`).
+- **Predictions**: an `EstimatedTime` counts only up to three hours ahead, and in `frb:` and `din:`
+  only if it differs from the timetable. Only `kvv:` and `frb:` predictions count as stated to the
+  second.
+- **Names**: the home municipality's prefix (`KA `) is removed; other names are kept.
+- **Positions**: a call without one is placed at its rail bay (GTFS), else at the catalog's stop, else
+  where the stop was registered.
+- **Serving lines**: each dated journey read is credited to every stop it calls at for six hours
+  (`src/data/serving-directions.ts`).
+- **Situations**: the proxy strips them. `parseTriasSituations` can decode them but is not in use.
+- **Clock**: `ResponseTimestamp` plus the proxy's `Age` sets the feed clock.
+- **Failures**: a reply without well-formed XML, the expected payload or a valid timestamp is a failed
+  reading. A rate limit pauses reads until `Retry-After`, or for one minute.

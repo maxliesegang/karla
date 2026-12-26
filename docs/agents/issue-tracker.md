@@ -1,30 +1,39 @@
-# Issue tracker: Local Markdown
+# Issue tracker
 
-Issues and specs for this repo live as markdown files in `.scratch/`.
+Issues and specs are local markdown files, one directory per feature:
 
-## Conventions
+```text
+.scratch/<feature-slug>/
+  spec.md
+  issues/01-<slug>.md   one file per ticket, numbered from 01
+```
 
-- One feature per directory: `.scratch/<feature-slug>/`
-- The spec is `.scratch/<feature-slug>/spec.md`
-- Implementation issues are one file per ticket at `.scratch/<feature-slug>/issues/<NN>-<slug>.md`, numbered from `01`, never a single combined tickets file
-- Triage state is recorded as a `Status:` line near the top of each issue file (see `triage-labels.md` for the role strings)
-- Comments and conversation history append to the bottom of the file under a `## Comments` heading
+- "Publish to the issue tracker" means create the file; "fetch the ticket" means read it.
+- A `Status:` line near the top of an issue holds its triage label.
+- Comments go at the end, under `## Comments`.
 
-## When a skill says "publish to the issue tracker"
+## Triage labels
 
-Create a new file under `.scratch/<feature-slug>/` (creating the directory if needed).
+The labels are the skills' own role names:
 
-## When a skill says "fetch the relevant ticket"
-
-Read the file at the referenced path. The user will normally pass the path or the issue number directly.
+| Label | Meaning |
+| --- | --- |
+| `needs-triage` | a maintainer has to evaluate it |
+| `needs-info` | waiting for the reporter |
+| `ready-for-agent` | specified well enough for an agent working alone |
+| `ready-for-human` | a person has to implement it |
+| `wontfix` | will not be done |
 
 ## Wayfinding operations
 
-Used by `/wayfinder`. The **map** is a file with one **child** file per ticket.
+Used by `/wayfinder`.
 
-- **Map**: `.scratch/<effort>/map.md` (the Notes / Decisions-so-far / Fog body).
-- **Child ticket**: `.scratch/<effort>/issues/NN-<slug>.md`, numbered from `01`, with the question in the body. A `Type:` line records the ticket type (`research`/`prototype`/`grilling`/`task`); a `Status:` line records `claimed`/`resolved`.
-- **Blocking**: a `Blocked by: NN, NN` line near the top. A ticket is unblocked when every file it lists is `resolved`.
-- **Frontier**: scan `.scratch/<effort>/issues/` for files that are open, unblocked, and unclaimed; first by number wins.
-- **Claim**: set `Status: claimed` and save before any work.
-- **Resolve**: append the answer under an `## Answer` heading, set `Status: resolved`, then append a context pointer (gist + link) to the map's Decisions-so-far in `map.md`.
+- **Map**: `.scratch/<effort>/map.md`, with Notes, Decisions so far and Fog.
+- **Child ticket**: `.scratch/<effort>/issues/NN-<slug>.md`, with the question as its body, a `Type:`
+  line (`research`, `prototype`, `grilling`, `task`) and, once taken, a `Status:` line (`claimed`,
+  `resolved`).
+- **Blocking**: a `Blocked by: NN, NN` line. A ticket is unblocked when all of them are `resolved`.
+- **Frontier**: the open, unblocked, unclaimed tickets; the lowest number goes first.
+- **Claim**: save `Status: claimed` before starting.
+- **Resolve**: write the answer under `## Answer`, set `Status: resolved`, and add a one-line summary
+  with a link to the map's Decisions so far.

@@ -1,6 +1,6 @@
 /**
  * Station board mode: an unattended display configured by the query string (`?display=stop`), so
- * the hash remains the canonical stop address. See the README for the parameters.
+ * the hash remains the canonical stop address. Parameters: `docs/station-board.md`.
  */
 
 export type StationBoardGrouping = "none" | "platform";

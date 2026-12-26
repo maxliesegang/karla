@@ -1,109 +1,91 @@
 # KARLA
 
 A static React + TypeScript + Vite site showing live public transport departures from the TRIAS
-feed, for one network per build (KVV). The [README](./README.md) covers addresses, the station
-board and how to run it, [CONTEXT.md](./CONTEXT.md) the domain terms,
-[docs/trias-api.md](docs/trias-api.md) the verified feed behaviour and
-[docs/networks/](docs/networks/) each network's facts. Read the feed doc before changing a request
-or parser.
+feed, for one network per build (KVV).
+
+Read before you change:
+
+- a request or parser: [docs/trias-api.md](docs/trias-api.md)
+- polling, vehicle marks, maps or stop places: [docs/architecture.md](docs/architecture.md)
+- routes: [docs/addresses.md](docs/addresses.md); the unattended board:
+  [docs/station-board.md](docs/station-board.md)
+- KVV data, stops or colours: [docs/networks/kvv.md](docs/networks/kvv.md)
+- the PHP proxy: [proxy/README.md](proxy/README.md)
+- names in unfamiliar code: [CONTEXT.md](CONTEXT.md), the glossary
 
 ## Commands
 
 ```bash
-npm run dev
-npm run build          # tsc -b && vite build
+npm test                     # with the build, must pass before handing off
+npm run build                # also type-checks src, scripts and tests
 npm run lint
-npm run format         # biome format --write . — the formatter is the style authority
-npm test               # tests and build must pass before handing off a change
-npm run refresh:stops  # regenerates src/networks/<id>/generated from TRIAS and GTFS
-npm run refresh:stop-places  # rewrites the stop places after their overrides change
-npm run refresh:line-colors  # regenerates line colours: the network's GTFS, other operators' from Träwelling
-npm run solve:zentrum  # measures the Zentrum plan against the feed, and solves for a truer one
-npm run solve:region   # derives the region plan's nodes from the feed and solves its layout
-npm run probe:*        # live feed measurements behind the timing constants
-npm run proxy          # the TRIAS proxy on :8080; run the app with VITE_TRIAS_PROXY_URL=/api/ to use it
-VITE_NETWORK=kvv npm run dev    # the network a build reads (default and only: kvv)
+npm run format               # Biome decides the style
+npm run refresh:stops        # stop catalog, from TRIAS and GTFS
+npm run refresh:stop-places  # after editing stop-place-overrides.ts
+npm run refresh:line-colors
+npm run solve:zentrum        # measures the Zentrum plan against the feed and solves its layout
+npm run solve:region
+npm run probe:trias          # feed measurements; each probe:* script documents its options
 ```
 
-GitHub Actions tests, builds and deploys `dist` on push to `main`; don't commit it.
+The `refresh:*` scripts write `src/networks/<id>/generated/`. Change the script or its input, never
+the output.
 
 ## Layout
 
-| Path | Role |
-| --- | --- |
-| [src/App.tsx](src/App.tsx) | the shell: picks a panel, hands views their data |
-| [src/routing.ts](src/routing.ts) | hash routes and path builders |
-| [src/selection.ts](src/selection.ts) | resolving the stop / line / journey address against live data |
-| [src/selected-line.ts](src/selected-line.ts) | which line the address stands for, as a pure rule |
-| [src/view-layout.ts](src/view-layout.ts) | what an address means for the two panels |
-| [src/station-board.ts](src/station-board.ts) | the unattended board's `?display=` configuration |
-| [src/lib/](src/lib/) | pure domain logic |
-| [src/hooks/](src/hooks/) | React glue: polling (`useKeyedLoad`), store subscriptions, device state; imported by module |
-| [src/components/](src/components/) | views; German copy |
-| [src/data/](src/data/) | `TransitSource` boundary, dated journey store, the `Feed` model, the TRIAS client and parsers |
-| [src/networks/](src/networks/) | `NetworkDefinition` and each network's data; `network` is the build's |
-| `src/networks/<id>/generated/` | written by [scripts/](scripts/); never edited by hand |
-| [proxy/](proxy/) | the PHP TRIAS proxy: holds the requestor ref, caches, passes XML through |
-| [tests/](tests/) | `node --test`; no network. Type-checked by `npm run build`. Fixtures in `tests/support/fixtures.ts`; hooks are tested with `tests/support/render-hook.ts` (happy-dom) |
+- `src/App.tsx` is the shell. `routing.ts`, `selection.ts`, `selected-line.ts` and `view-layout.ts`
+  beside it turn an address into what is shown.
+- `src/lib/`: pure domain logic, no React.
+- `src/hooks/`: polling (`useKeyedLoad`), store subscriptions, device state.
+- `src/components/`: views, with German copy.
+- `src/data/`: `TransitSource`, the TRIAS client and parsers, the dated journey store.
+- `src/networks/<id>/`: everything true of one network only.
+- `proxy/`: the only server code.
+- `tests/`: `node --test`, without network access. Fixtures are in `tests/support/fixtures.ts`; hooks
+  are tested with `tests/support/render-hook.ts`.
 
 ## Constraints
 
-These describe outcomes, not implementations. If a simpler design meets them, prefer it.
-
-- **Static site, one thin proxy.** The site deploys as plain files. The only server code is the PHP
-  TRIAS proxy in `proxy/`; its requestor ref is the only secret and never reaches the client or the
-  repo.
-- **Views never touch the provider.** Fetching, id resolution and merging live behind
-  `TransitSource`.
-- **Generic code names no network.** What is true of one network (its pools, area, stop place
-  overrides, colours, neighbouring operators' areas, numbering, default and suggested stops,
-  observation posts) lives in its `NetworkDefinition`; code reads it through `network`.
-  The Zentrum and region plan are KVV's and import it directly.
-- **Stops are DHIDs; stop places are derived.** A stop place's stop points are stop-level DHIDs
-  (`de:08212:1003`), grouped from the catalog by name and distance; only what that rule misses is
-  authored. Slugs (`stopId`) are only the app's addresses.
-- **The network is observed.** The stops and lines shown come from live journeys, so a line that stops
-  running disappears on its own.
+- **Provider access stays behind `TransitSource`.** Views never fetch, resolve ids or merge readings.
+- **The requestor ref is secret.** It lives in `.env.local` and on the proxy's server, never in the
+  repo or the client.
+- **Generic code names no network.** It reads `network` (`NetworkDefinition`). Only the Zentrum and
+  the region plan import KVV directly.
+- **Lines and stops shown come from live journeys**, so a line that stops running disappears without
+  an edit.
+- **Stops are stop-level DHIDs** (`de:08212:1003`). Slugs (`stopId`) are only addresses.
+- **A dated journey is a `JourneyRef` on an `OperatingDayRef`.** Always use both: the `JourneyRef`
+  recurs daily. All views share one reading of it.
 - **Bandwidth matters.** Hidden pages neither poll nor tick. To see further along a line, filter the
-  board by that line rather than asking for more rows. Fetch a dated journey's calls once, not once per stop.
-- **One dated journey, one reading.** Every view shows the same data for the same dated journey.
-- **A dated journey is a `JourneyRef` on an `OperatingDayRef`.** Requests, addresses and
-  `datedJourneyId` and the reading store's records use both; a `JourneyRef` alone recurs daily.
-- **Addresses degrade gracefully.** A journey that is gone falls back to its line, and a line to its
-  stop. A bundle (`line/S1+S11`) exists only when the rider chooses it.
-- **Routing goes through `routePaths` / `navigateTo`.** Components take time from props or clock
-  hooks, never from `window.location` or `Date.now()`.
+  board by line instead of asking for more rows. Fetch a journey's calls once, not once per stop.
+- **Addresses degrade.** A journey that is gone falls back to its line, a line to its stop.
+- **Navigate through `routePaths` and `navigateTo`.** Components get the time from props or clock
+  hooks, not `Date.now()`, and the address from the route, not `window.location`.
 
 ## Data honesty
 
-- Never claim realtime for data that isn't. Without a prediction, a departure reads "ohne Echtzeit"
-  with its time muted, and a vehicle mark is dashed; an estimate from the timetable says "nach Fahrplan".
-- Count minutes against the feed's clock (`lib/feed-clock.ts`), never the device's.
-- A failed refresh keeps the last good board on screen, and the board states its age.
-- Each row has one time: the expected departure instant (`findExpectedDepartureInstant`). The
-  countdown, printed time and order all come from it.
-- Keep times to the second where the feed states them; a call's instant comes
-  from `getCallShiftMs`. Delays print as whole minutes, rounded. Only by the rider's setting, and only
-  for a prediction to the second, does the last minute count in seconds, in ten-second steps.
-- Quote service notices verbatim, once the app shows them again.
+- Without a prediction, a departure reads "ohne Echtzeit" and its vehicle mark is dashed. An estimate
+  from the timetable reads "nach Fahrplan".
+- Count minutes against the feed's clock (`lib/feed-clock.ts`), not the device's.
+- A failed refresh keeps the last good board and states its age.
+- A row's countdown, printed time and position all come from `findExpectedDepartureInstant`.
+- Keep times to the second where the feed states them (`getCallShiftMs`). Delays print as rounded
+  whole minutes. The last minute counts in ten-second steps only if the rider turned that on and the
+  prediction is stated to the second.
+- Always show cancellations, diversions and operating notes.
+- A line without a verified colour gets a neutral badge.
 
-## Code style
+## Style
 
-- Identifiers use US spelling and TRIAS's terms (see CONTEXT.md): `stopPointId`, `stopPlaceId`,
-  journey, call. Names the provider gives keep its spelling (`PlannedBay`, `OperatingDayRef`). The Zentrum is `zentrum` in code; its map on the experiment page is `center`.
-- Comments are rare and short. Most functions need none; a good name is the documentation. Add one
-  only for what the code cannot say: a feed quirk, a measured constant, a non-obvious constraint.
-  One line is the norm, three the most for a function, and a module header says its role in a
-  sentence or two.
-- Write rules, not stories. No account of the bug a line prevents, how a value was found, or what
-  went wrong before ("drawn as…, the mark leapt…"): that belongs in the commit message. Don't match
-  the length of existing comments; shorten them when you touch them.
-- Markdown docs follow the same budget: state facts and rules, skip the reasoning that led to them.
-- A bug fix gets a test, not a new rule in this file.
+- Identifiers use US spelling and the glossary's TRIAS terms. Names from the provider keep its
+  spelling (`PlannedBay`). The city-centre map is `zentrum` in code and `center` in addresses.
+- Comment only what the code cannot say: a feed quirk, a measured constant, a hidden constraint. One
+  line is normal, three the limit. Shorten longer comments when you touch them.
+- Comments and docs state the current rule. How it was found belongs in the commit message.
+- Keep each fact in one document and link to it. Update the document with the behaviour.
+- A bug fix gets a test, not a new rule here.
 
-## Agent workflow
+## Issues
 
-- Issues are local markdown files under `.scratch/<feature-slug>/`; see
-  [docs/agents/issue-tracker.md](docs/agents/issue-tracker.md).
-- For triage labels, see [docs/agents/triage-labels.md](docs/agents/triage-labels.md).
-- For domain terms, see [CONTEXT.md](CONTEXT.md) and [docs/agents/domain.md](docs/agents/domain.md).
+Issues and specs are local files under `.scratch/`; see
+[docs/agents/issue-tracker.md](docs/agents/issue-tracker.md), which also lists the triage labels.
